@@ -18,11 +18,15 @@ if (-not (Test-Path (Join-Path $RepoDir '.git'))) {
 } else {
     $origin = (& $git -C $RepoDir remote get-url origin)
     if ($LASTEXITCODE -ne 0 -or $origin.TrimEnd('/') -notin @($repo, $repo.Replace('.git',''))) { throw 'Unexpected Git origin.' }
+    $currentBranch = & $git -C $RepoDir branch --show-current
+    if ($LASTEXITCODE -ne 0 -or $currentBranch -ne $branch) { throw "Switch to $branch before building." }
     $dirty = & $git -C $RepoDir status --porcelain
-    if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Working tree is not clean. Save local changes first.' }
-    Run $git @('-C',$RepoDir,'fetch','origin',$branch)
-    Run $git @('-C',$RepoDir,'switch',$branch)
-    Run $git @('-C',$RepoDir,'merge','--ff-only','FETCH_HEAD')
+    if ($LASTEXITCODE -ne 0) { throw 'Git status failed.' }
+    if ($dirty) {
+        Write-Warning 'Local changes detected. Building the existing working tree without modifying or deleting files.'
+    }
+    # Updating and building are separate operations. The caller can use git pull --ff-only.
+    # Never switch branches or merge here: generated files and local changes may be present.
 }
 Set-Location $RepoDir
 $jdk = $null
