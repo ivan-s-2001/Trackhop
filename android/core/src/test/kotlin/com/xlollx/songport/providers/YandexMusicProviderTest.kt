@@ -29,6 +29,27 @@ class YandexMusicProviderTest {
         assertEquals(listOf(fresh, old), YandexMusicProvider.newestFirst(listOf(old, fresh)))
         assertEquals(listOf(old, unknown, fresh), YandexMusicProvider.newestFirst(listOf(old, unknown, fresh)))
     }
+    @Test fun deviceResponseHonorsServerIntervalAndVerificationPage() {
+        val code = YandexMusicProvider.parseDeviceCode(parseJson("""{"device_code":"opaque","user_code":"ABCD","expires_in":300,"interval":90,"verification_url":"https://oauth.yandex.com/device"}"""))
+        assertEquals("ABCD", code.code)
+        assertEquals(90L, code.intervalSeconds)
+        assertEquals(300L, code.expiresSeconds)
+        assertEquals("https://oauth.yandex.com/device", code.verificationUrl)
+    }
+    @Test fun untrustedVerificationUrlIsRejected() {
+        assertEquals(YandexMusicProvider.DEVICE_URL, YandexMusicProvider.verificationUrl("https://oauth.yandex.ru.example.org/device"))
+        assertEquals(YandexMusicProvider.DEVICE_URL, YandexMusicProvider.verificationUrl("http://oauth.yandex.ru/device"))
+        assertEquals(YandexMusicProvider.DEVICE_URL, YandexMusicProvider.verificationUrl(null))
+    }
+    @Test(expected = YandexMusicProvider.DeviceAuthException::class)
+    fun invalidTimingIsRejected() {
+        YandexMusicProvider.parseDeviceCode(parseJson("""{"device_code":"opaque","user_code":"ABCD","expires_in":0,"interval":5}"""))
+    }
+    @Test fun errorsDistinguishMissingPermissionsAndExpiredCode() {
+        assertTrue(YandexMusicProvider.oauthMessage("invalid_scope", 400).contains("permissions"))
+        assertTrue(YandexMusicProvider.oauthMessage("invalid_grant", 400).contains("expired"))
+        assertFalse(YandexMusicProvider.oauthMessage("untrusted-response", 400).contains("untrusted-response"))
+    }
     @Test fun sourceOnly() {
         val provider = YandexMusicProvider()
         assertFalse(provider.canWrite)

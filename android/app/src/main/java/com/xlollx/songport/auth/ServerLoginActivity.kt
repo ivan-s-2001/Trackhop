@@ -120,6 +120,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var yaClient by rememberSaveable { mutableStateOf("") }
     var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
     var yaCode by remember { mutableStateOf<String?>(null) }
+    var yaVerificationUrl by remember { mutableStateOf(YandexMusicProvider.DEVICE_URL) }
     var yaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // Last.fm with the password needs a key and its shared secret: asked here when the build has none.
     val lastfm = provider.serviceId == LastFmProvider.SERVICE
@@ -234,6 +235,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                                 val clientSecret = configuredYandex?.secret ?: yaSecret
                                 val env = com.xlollx.songport.platform.AndroidEnv.of(ctx)
                                 val device = yandex.startDeviceLogin(client, env)
+                                yaVerificationUrl = device.verificationUrl
                                 yaCode = device.code
                                 yandex.finishDeviceLogin(env, device, client, clientSecret)
                                 yaCode = null
@@ -297,7 +299,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                     }
                     androidx.compose.material3.TextButton(onClick = {
                         try {
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(YandexMusicProvider.DEVICE_URL)))
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(yaVerificationUrl)))
                         } catch (e: Exception) { error = e.userMessage(ctx) }
                     }) { Text(stringResource(R.string.yandex_device_open)) }
                     androidx.compose.material3.TextButton(onClick = {

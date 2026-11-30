@@ -75,19 +75,20 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         return kv["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString().also { kv["id"] = it }
     }
     /** Request only read permissions for migration. */
-    data class DeviceCode(val code: String, val deviceCode: String, val expiresSeconds: Long, val intervalSeconds: Long)
+    data class DeviceCode(val code: String, val deviceCode: String, val expiresSeconds: Long, val intervalSeconds: Long,
+                          val verificationUrl: String = DEVICE_URL)
+    class DeviceAuthException(message: String) : IllegalStateException(message)
 
     suspend fun startDeviceLogin(clientId: String, ctx: Env? = null): DeviceCode {
         val response = Http.send("POST", "$OAUTH/device/code",
             body = Http.form(mapOf("client_id" to clientId.trim(),
                 "device_id" to (ctx?.let { deviceId(it) } ?: UUID.randomUUID().toString()), "device_name" to "Trackhop",
                 "scope" to "music:content music:read")))
-        if (!response.ok) throw ProviderException("Yandex OAuth: HTTP ${response.code}")
-        val j = parseJson(response.body)
-        return DeviceCode(required(j["user_code"].str, "user code"),
-            required(j["device_code"].str, "device code"),
-            (j["expires_in"].long ?: 300L).coerceIn(1L, 1800L),
-            (j["interval"].long ?: 5L).coerceIn(5L, 60L))
+        val j = runCatching { parseJson(response.body) }.getOrElse {
+            throw DeviceAuthException(oauthMessage(null, response.code))
+        }
+        if (!response.ok) throw DeviceAuthException(oauthMessage(j["error"].str, response.code))
+        return parseDeviceCode(j)
     }
 
     // A single poll also serves the desktop, which holds no HTTP request open while the user signs in.
@@ -96,12 +97,14 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         val response = Http.send("POST", "$OAUTH/token", body = Http.form(mapOf(
             "grant_type" to "device_code", "code" to device.deviceCode,
             "client_id" to clientId.trim(), "client_secret" to clientSecret.trim())))
-        val j = parseJson(response.body)
+        val j = runCatching { parseJson(response.body) }.getOrElse {
+            throw DeviceAuthException(oauthMessage(null, response.code))
+        }
         return when {
             response.ok -> DevicePoll(required(j["access_token"].str, "OAuth token"))
             j["error"].str == "authorization_pending" -> DevicePoll()
             j["error"].str == "slow_down" -> DevicePoll(slowDown = true)
-            else -> throw ProviderException("Yandex OAuth: sign-in failed (HTTP ${response.code})")
+            else -> throw DeviceAuthException(oauthMessage(j["error"].str, response.code))
         }
     }
 
@@ -113,7 +116,7 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
                 delay(interval * 1000L)
                 val result = pollDeviceLogin(device, clientId, clientSecret)
                 access = result.token
-                if (result.slowDown) interval = (interval + 5L).coerceAtMost(120L)
+                if (result.slowDown) interval += 5L
             }
             access
         } ?: throw ProviderException("Yandex OAuth: device code expired")
@@ -198,6 +201,29 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         private const val BASE = "https://api.music.yandex.net"
         private const val OAUTH = "https://oauth.yandex.ru"
         const val DEVICE_URL = "https://oauth.yandex.ru/device"
+        // Only known HTTPS authorization pages are accepted; never open an arbitrary API-supplied URL.
+        internal fun verificationUrl(value: String?): String = when (value) {
+            DEVICE_URL, "https://oauth.yandex.com/device", "https://ya.ru/device" -> value
+            else -> DEVICE_URL
+        }
+        internal fun parseDeviceCode(j: JsonElement): DeviceCode {
+            val expires = j["expires_in"].long ?: 300L
+            val interval = j["interval"].long ?: 5L
+            if (expires !in 1L..1800L || interval !in 1L..1800L)
+                throw DeviceAuthException("Yandex OAuth: invalid device-code timing.")
+            return DeviceCode(required(j["user_code"].str, "user code"),
+                required(j["device_code"].str, "device code"), expires, interval.coerceAtLeast(5L),
+                verificationUrl(j["verification_url"].str))
+        }
+        // Only fixed, safe explanations are displayed; never return arbitrary OAuth response bodies.
+        internal fun oauthMessage(error: String?, status: Int): String = when (error) {
+            "invalid_client" -> "Yandex OAuth: incorrect client credentials or client blocked."
+            "unauthorized_client" -> "Yandex OAuth: client not authorized or awaiting approval."
+            "invalid_scope" -> "Yandex OAuth: client does not have the required Music permissions."
+            "access_denied", "authorization_declined" -> "Yandex OAuth: authorization declined."
+            "invalid_grant", "expired_token", "bad_verification_code" -> "Yandex OAuth: code expired or invalid. Request a new code."
+            else -> "Yandex OAuth: request failed (HTTP $status)."
+        }
         internal fun requireArray(value: JsonElement?): List<JsonElement> =
             value as? JsonArray ?: throw ProviderException("Yandex Music: incomplete or unexpected library response")
         private fun required(value: String?, field: String): String =
