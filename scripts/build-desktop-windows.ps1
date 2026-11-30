@@ -58,7 +58,7 @@ if (-not (Test-Path $gradle)) {
     Expand-Archive -LiteralPath $zip -DestinationPath $cache -Force
 }
 $tasks = @('-p','server')
-if (-not $SkipTests) { $tasks += 'test' }
+if (-not $SkipTests) { $tasks += @(':core:test', ':ytm:test', ':test') }
 $tasks += @('installDist','desktopLibs','--no-daemon','--stacktrace')
 Run $gradle $tasks
 $version = (Get-Content 'server\VERSION' -Raw).Trim()

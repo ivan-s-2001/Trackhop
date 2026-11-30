@@ -1841,8 +1841,23 @@ class SyncEngine(
         var removed = 0
         var removedList: List<Track> = emptyList()
         var kept: Set<String> = emptySet()
-        val removalsAllowed = !strictYandexMirror || (failed.isEmpty() && unmatched.isEmpty() && notAdded.isEmpty() && addStopped == null && limitedWhy == null && addedList.size + alreadyThere.size == toAdd.size)
-        if (!removalsAllowed && plan.toRemove.isNotEmpty()) notes += "Yandex migration: removals blocked because additions did not finish successfully."
+        var removalsAllowed = !strictYandexMirror || (failed.isEmpty() && unmatched.isEmpty() && notAdded.isEmpty() && addStopped == null && limitedWhy == null && addedList.size + alreadyThere.size == toAdd.size)
+        if (strictYandexMirror && removalsAllowed && !offline && plan.toRemove.isNotEmpty()) {
+            // Successful HTTP responses do not prove the tracks appeared in the account.
+            // Re-read the target after adding. If anything is missing or changed outside this run,
+            // keep all existing entries and let the user inspect a fresh preview.
+            val checked = try {
+                val current = withContext(MusicProvider.FreshRead) { dst.tracks(env, targetId) }
+                val currentSource = withContext(MusicProvider.FreshRead) {
+                    src.tracks(env, job.source.playlistId ?: throw ProviderException("Missing source"))
+                }
+                currentSource.map { it.id } == plan.sourceOrder &&
+                    YandexRemovalSafety.targetVerified(plan.yandexTargetSnapshot.orEmpty(), addedList + alreadyThere, current)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { false }
+            removalsAllowed = checked
+        }
+        if (!removalsAllowed && plan.toRemove.isNotEmpty()) notes += "Yandex migration: removals blocked because additions or the final library check did not complete successfully."
         if (plan.toRemove.isNotEmpty() && !offline && removalsAllowed) {
             onProgress(Progress(Progress.Step.REMOVING, 0, plan.toRemove.size, plan.toRemove.first().live()))
             var blockWaits = 0

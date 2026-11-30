@@ -56,6 +56,8 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         val account = call(token, "/account/status")["account"]
         val uid = account["uid"].str?.takeIf { it.matches(Regex("[0-9]+")) }
             ?: throw ProviderException("Yandex Music: missing account UID")
+        // A valid Yandex ID token alone is not proof of permission to read Music.
+        requireArray(call(token, "/users/$uid/likes/tracks?if-modified-since-revision=0")["library"]["tracks"])
         save(ctx, Tokens(accessToken = token, userId = uid,
             userName = account["displayName"].str ?: account["login"].str ?: uid))
     }
@@ -119,6 +121,20 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         return (own + saved).distinctBy { it.id }
     }
 
+    private fun playlistPath(id: String): String {
+        val parts = id.split(':')
+        if (parts.size != 2 || parts.any { !it.matches(Regex("[0-9]+")) })
+            throw ProviderException("Yandex Music: invalid playlist ID")
+        return "/users/${parts[0]}/playlists/${parts[1]}"
+    }
+
+    override suspend fun playlistInfo(ctx: Env, playlistId: String): Playlist {
+        if (MusicProvider.isLibrary(playlistId)) return libraryEntries(ctx, false).firstOrNull { it.id == playlistId }
+            ?: throw ProviderException("Yandex Music: unsupported library section")
+        val p = read(ctx, playlistPath(playlistId))
+        return playlist(p, playlistId.substringBefore(':'), creds(ctx).userId)
+    }
+
     override suspend fun tracks(ctx: Env, playlistId: String): List<Track> {
         val path = userPath(ctx)
         return when (playlistId) {
@@ -133,9 +149,7 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
             MusicProvider.ALBUMS_ID -> newestFirst(requireArray(read(ctx, "$path/likes/albums?rich=true")).map { entity(it, "album") })
             MusicProvider.ARTISTS_ID -> newestFirst(requireArray(read(ctx, "$path/likes/artists?with-timestamps=true")).map { entity(it, "artist") })
             else -> {
-                val parts = playlistId.split(':')
-                if (parts.size != 2 || parts.any { !it.matches(Regex("[0-9]+")) }) throw ProviderException("Yandex Music: invalid playlist ID")
-                val p = read(ctx, "/users/${parts[0]}/playlists/${parts[1]}")
+                val p = read(ctx, playlistPath(playlistId))
                 val entries = requireArray(p["tracks"])
                 val count = p["trackCount"].int
                 if (count != null && count != entries.size) throw ProviderException("Yandex Music: incomplete playlist")
