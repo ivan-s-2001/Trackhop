@@ -12,6 +12,7 @@ import java.util.UUID
 
 /** Bulk migration prepares manual jobs, never starts a write or removes an unrelated playlist. */
 internal fun Web.yandexMigration(r: Web.Req) {
+    if (edition != Html.Edition.DESKTOP) return send(r.ex, 404, errorPage(404))
     val sources = Providers.connectors().filter { it.serviceId == YandexMusicProvider.SERVICE && it.isConnected(env) }
     val targets = Providers.connectors().filter {
         it.isConnected(env) && it.canWrite && it.canCreatePlaylists &&
@@ -38,10 +39,20 @@ internal fun Web.yandexMigration(r: Web.Req) {
     val allowed = sourceLists.filter { dst.supportsLibrary(it.id, true) }
     val back = "/yandex-migrate?src=${q(src.id)}&dst=${q(dst.id)}"
     if (r.method == "POST") {
+        if (r.form["action"] == "backup") {
+            val backup = runCatching { runBlocking { YandexMigrationBackup.capture(env, src, dst) } }
+                .getOrElse { return redirect(r.ex, "$back&err=${q("Backup failed: " + (it.message ?: "unknown error"))}") }
+            return redirect(r.ex, "$back&ok=${q("Local JSON backup saved: " + backup.name)}")
+        }
         if (r.form["confirm"] != "on") return redirect(r.ex, "$back&err=${q("Confirm preparation.")}")
         val selected = r.rawForm.filter { it.first == "source" }.map { it.second }.toSet()
         val chosen = allowed.filter { it.id in selected }
         if (chosen.isEmpty() || chosen.size != selected.size) return redirect(r.ex, "$back&err=${q("Choose supported library entries.")}")
+        val mirror = r.form["mirror"] == "on"
+        if (mirror) {
+            runCatching { runBlocking { YandexMigrationBackup.capture(env, src, dst) } }
+                .getOrElse { return redirect(r.ex, "$back&err=${q("Migration preparation stopped: backup failed.")}") }
+        }
         val existing = env.store.data.jobs
         val jobs = ArrayList<SyncJob>()
         val usedTargets = HashSet<String>()
@@ -57,12 +68,13 @@ internal fun Web.yandexMigration(r: Web.Req) {
             val name = targetLists.firstOrNull { it.id == target }?.name ?: pl.name
             jobs += SyncJob(UUID.randomUUID().toString(), pl.name,
                 PlaylistRef(src.id, pl.id, pl.name), PlaylistRef(dst.id, target, name),
-                schedule = Schedule.MANUAL, mirrorRemovals = r.form["mirror"] == "on", keepOrder = true)
+                schedule = Schedule.MANUAL, mirrorRemovals = mirror, keepOrder = true)
         }
         jobs.forEach { env.store.upsertJob(it) }
         return redirect(r.ex, "/?ok=${q("Prepared ${jobs.size} manual syncs. Preview each before running. Existing routes were skipped.")}")
     }
-    body.append("""<form method="post" class="card" action="/yandex-migrate"><input type="hidden" name="src" value="${h(src.id)}"><input type="hidden" name="dst" value="${h(dst.id)}"><p>Select the library sections and playlists. New playlists are created when the sync runs. Existing playlists are only used if explicitly selected.</p>""")
+    body.append("""<div class="card"><h3>1. Back up both libraries</h3><p>Read every available library section and playlist, including saved playlists where the service lists them. Backups contain metadata, not audio or account credentials.</p>${Html.postButton("/yandex-migrate", "Create local JSON backup", fields = mapOf("src" to src.id, "dst" to dst.id, "action" to "backup"))}<p class="muted">Saved under ${h(java.io.File(env.dataDir, "migration-backups").absolutePath)}.</p></div>""")
+    body.append("""<form method="post" class="card" action="/yandex-migrate"><h3>2. Prepare migration</h3><input type="hidden" name="src" value="${h(src.id)}"><input type="hidden" name="dst" value="${h(dst.id)}"><p>Select the library sections and playlists. New playlists are created when the sync runs. Existing playlists are only used if explicitly selected.</p>""")
     for (pl in sourceLists) {
         val supported = pl in allowed
         body.append("""<div><label class="check"><input type="checkbox" name="source" value="${h(pl.id)}"${if (supported) " checked" else " disabled"}> ${h(pl.name)}${if (!supported) " (unsupported)" else ""}</label>""")

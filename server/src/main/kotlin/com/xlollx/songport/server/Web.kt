@@ -334,7 +334,7 @@ class Web(
         }
         val side = homeSide()
         body.append("""<div class="dash${if (side.isEmpty()) " no-side" else if (HomeSide.place(env) == HomeSide.RIGHT) " side-right" else ""}"><div class="dash-main">""")
-        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (Providers.connectors().any { it.serviceId == com.xlollx.songport.providers.YandexMusicProvider.SERVICE && it.isConnected(env) }) """<a class="button secondary" href="/yandex-migrate">Yandex migration</a>""" else ""} ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
+        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (edition == Html.Edition.DESKTOP && Providers.connectors().any { it.serviceId == com.xlollx.songport.providers.YandexMusicProvider.SERVICE && it.isConnected(env) }) """<a class="button secondary" href="/yandex-migrate">Yandex migration</a>""" else ""} ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
         if (jobs.isEmpty()) body.append("""<p class="muted">No syncs yet.</p>""")
         // Many syncs reaching one service at once (issue #56): said once, until the group changes.
         body.append(crowdCard())
