@@ -75,7 +75,7 @@ internal fun Web.yandexBatch(r: Web.Req) {
         val destinationIdentity = migrationSessionIdentity(env.tokens.get(dst)) ?: return redirect(r.ex, "$back&err=${q("Destination disconnected.")}")
         val task = Tasks.startOnce("Yandex migration preview", back, { env.log("migration", it) }, env.owner, env.marks) { t ->
             val entries = ArrayList<YandexBatchPreviews.Entry>()
-            val body = StringBuilder()
+            val body = StringBuilder(migrationSteps(3))
             chosen.forEachIndexed { i, job ->
                 t.progress = "${i + 1}/${chosen.size}: ${job.name}"
                 val result = runCatching { SyncEngine(env).plan(job, createTarget = false, interactive = true) }
@@ -154,7 +154,7 @@ internal fun Web.yandexBatch(r: Web.Req) {
         } ?: return redirect(r.ex, "$back&err=${q("Migration already running.")}")
         return redirect(r.ex, "/tools/task/${q(task.id)}")
     }
-    val body = StringBuilder(notice(r))
+    val body = StringBuilder(notice(r)).append(migrationSteps(3)).append(migrationAccounts())
     body.append("""<form class="card" method="post" action="/yandex-migrate/batch"><input type="hidden" name="src" value="${h(src)}"><input type="hidden" name="dst" value="${h(dst)}"><input type="hidden" name="action" value="preview"><h3>Prepared syncs</h3>""")
     jobs.forEach { job -> body.append("""<label class="check"><input type="checkbox" name="job" value="${h(job.id)}"${if (runner.isRunning(job.id)) " disabled" else " checked"}> ${h(job.name)} · ${if (job.mirrorRemovals) "Mirror" else "Add only"}</label>""") }
     body.append("""<p><button>Preview all selected syncs</button> <a href="/yandex-migrate">Back</a></p></form>""")

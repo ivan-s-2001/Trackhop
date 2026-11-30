@@ -18,8 +18,8 @@ internal fun Web.yandexMigration(r: Web.Req) {
         it.isConnected(env) && it.canWrite && it.canCreatePlaylists &&
             it.serviceId in setOf(SpotifyWebServerProvider.SERVICE, YtmServerProvider.SERVICE)
     }
-    val title = "Yandex Music migration"
-    val body = StringBuilder(notice(r))
+    val title = "Music migration"
+    val body = StringBuilder(notice(r)).append(migrationSteps(if (r.query["src"] != null && r.query["dst"] != null) 2 else 1)).append(migrationAccounts())
     if (sources.isEmpty() || targets.isEmpty()) {
         return send(r.ex, 200, page(title, """<div class="card">Connect Yandex Music and a Spotify or YouTube Music web account first. <a href="/connectors">Services</a></div>"""))
     }
@@ -29,7 +29,7 @@ internal fun Web.yandexMigration(r: Web.Req) {
     fun opts(list: List<MusicProvider>, id: String) = list.joinToString("") {
         """<option value="${h(it.id)}"${if (it.id == id) " selected" else ""}>${h(it.label(env))}</option>"""
     }
-    body.append("""<form class="card" method="get" action="/yandex-migrate"><label>Source</label><select name="src">${opts(sources, src.id)}</select><label>Destination (free web route)</label><select name="dst">${opts(targets, dst.id)}</select><p><button>Read library</button></p></form>""")
+    body.append("""<form class="card" method="get" action="/yandex-migrate"><label>Source</label><select name="src">${opts(sources, src.id)}</select><label>Destination (web connector)</label><select name="dst">${opts(targets, dst.id)}</select><p><button>Continue to library</button></p></form>""")
     if (r.method != "POST" && (args["src"] == null || args["dst"] == null)) return send(r.ex, 200, page(title, body.toString()))
     if (args["src"] != src.id || args["dst"] != dst.id) return redirect(r.ex, "/yandex-migrate?err=${q("Choose connected accounts.")}")
     val sourceLists = runCatching { runBlocking { (src.libraryEntries(env, false) + src.playlists(env)).distinctBy { it.id } } }
@@ -77,9 +77,10 @@ internal fun Web.yandexMigration(r: Web.Req) {
     body.append("""<p><a class="button secondary" href="/yandex-migrate/batch?src=${q(src.id)}&amp;dst=${q(dst.id)}">Review prepared migration</a></p>""")
     body.append("""<div class="card"><h3>1. Back up both libraries</h3><p>Read every available library section and playlist, including saved playlists where the service lists them. Backups contain metadata, not audio or account credentials.</p>${Html.postButton("/yandex-migrate", "Create local JSON backup", fields = mapOf("src" to src.id, "dst" to dst.id, "action" to "backup"))}<p class="muted">Saved under ${h(java.io.File(env.dataDir, "migration-backups").absolutePath)}.</p></div>""")
     body.append("""<form method="post" class="card" action="/yandex-migrate"><h3>2. Prepare migration</h3><input type="hidden" name="src" value="${h(src.id)}"><input type="hidden" name="dst" value="${h(dst.id)}"><p>Select the library sections and playlists. New playlists are created when the sync runs. Existing playlists are only used if explicitly selected.</p>""")
+    body.append("""<div class="finder"><input id="migration-filter" type="search" placeholder="Find a section or playlist" aria-label="Search playlists"><button type="button" class="secondary" id="migration-all">Select all</button><button type="button" class="secondary" id="migration-none">Clear</button></div><div id="migration-list">""")
     for (pl in sourceLists) {
         val supported = pl in allowed
-        body.append("""<div><label class="check"><input type="checkbox" name="source" value="${h(pl.id)}"${if (supported) " checked" else " disabled"}> ${h(pl.name)}${if (!supported) " (unsupported)" else ""}</label>""")
+        body.append("""<div class="migration-row" data-name="${h(pl.name)}"><label class="check"><input type="checkbox" name="source" value="${h(pl.id)}"${if (supported) " checked" else " disabled"}> ${h(pl.name)}${if (pl.trackCount >= 0) " · ${pl.trackCount}" else ""}${if (!supported) " (unsupported)" else ""}</label>""")
         if (supported && !MusicProvider.isLibrary(pl.id)) {
             body.append("""<select name="target_${h(pl.id)}"><option value="">Create new playlist</option>""")
             targetLists.forEach { t -> body.append("""<option value="${h(t.id)}">${h(t.name)}</option>""") }
@@ -87,6 +88,14 @@ internal fun Web.yandexMigration(r: Web.Req) {
         }
         body.append("</div>")
     }
-    body.append("""<label class="check"><input type="checkbox" name="mirror"> Mirror selected destinations (removals require separate preview confirmation)</label><p class="muted">Source order is preserved. Unrelated destination playlists are never deleted. This step only creates manual syncs and does not change music accounts.</p><label class="check"><input type="checkbox" name="confirm" required> Prepare these syncs</label><p><button>Prepare migration</button></p></form>""")
-    send(r.ex, 200, page(title, body.toString()))
+    body.append("""</div><div class="migration-options"><label><input type="radio" name="mirror" value="off" checked> <b>Add only</b><br><small>Keep existing destination music.</small></label><label><input type="radio" name="mirror" value="on"> <b>Replace selected sections</b><br><small>Review removals separately before applying.</small></label></div><p class="muted">Order is preserved where supported. Preparing manual syncs does not change music accounts.</p><label class="check"><input type="checkbox" name="confirm" required> Prepare selected sections</label><div class="migration-footer"><span id="migration-count" role="status">Select sections</span><button id="migration-next">Continue to review</button></div></form>
+<script>(function(){var list=document.getElementById('migration-list'),search=document.getElementById('migration-filter'),count=document.getElementById('migration-count'),next=document.getElementById('migration-next');if(!list)return;
+var boxes=Array.from(list.querySelectorAll('input[name=source]:not(:disabled)'));
+function update(){var n=boxes.filter(function(b){return b.checked}).length;count.textContent=n+' of '+boxes.length+' selected';next.disabled=n===0;}
+function select(on){boxes.forEach(function(b){b.checked=on});update();}
+document.getElementById('migration-all').addEventListener('click',function(){select(true)});
+document.getElementById('migration-none').addEventListener('click',function(){select(false)});
+search.addEventListener('input',function(){var q=search.value.toLowerCase();list.querySelectorAll('.migration-row').forEach(function(r){r.hidden=!r.getAttribute('data-name').toLowerCase().includes(q)})});
+list.addEventListener('change',update);update();})();</script>""")
+    send(r.ex, 200, page(title, body.toString(), wide = true))
 }

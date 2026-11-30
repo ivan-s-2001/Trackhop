@@ -3771,4 +3771,7 @@
     <string name="yandex_device_code">Open Yandex in your browser and enter this code to approve access.</string>
     <string name="yandex_device_open">Open Yandex ID</string>
     <string name="transfer_preserve_order">Keep source order (may take longer)</string>
+    <string name="migration_search">Search library</string>
+    <string name="migration_selected">Selected: %1$d</string>
+    <string name="migration_review_hint">Prepare the transfers first and review individual syncs before running. Existing mirror jobs cannot be started from this dialog.</string>
 </resources>

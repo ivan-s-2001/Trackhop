@@ -23,6 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -86,6 +87,8 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     var checked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var schedule by remember { mutableStateOf(Schedule.MANUAL) }
     var keepOrder by remember(srcId) { mutableStateOf(srcId.substringBefore('@') == YandexMusicProvider.SERVICE) }
+    var query by remember(srcId) { mutableStateOf("") }
+    val yandex = src?.serviceId == YandexMusicProvider.SERVICE
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
 
@@ -95,7 +98,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
         val p = src ?: return@LaunchedEffect
         try {
             val base = p.playlists(ctx)
-            lists = p.libraryEntries(ctx, asTarget = false) + base
+            lists = (p.libraryEntries(ctx, asTarget = false) + base).distinctBy { it.id }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage(ctx); lists = emptyList() }
     }
 
@@ -147,8 +150,12 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                         TextButton(onClick = { checked = all.filter { dst?.supportsLibrary(it.id, asTarget = true) != false }.map { it.id }.toSet() }) { Text(stringResource(R.string.transfer_select_all)) }
                         TextButton(onClick = { checked = emptySet() }) { Text(stringResource(R.string.transfer_select_none)) }
                     }
+                    OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.migration_search)) }, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.migration_selected, all.count { it.id in checked && dst?.supportsLibrary(it.id, true) == true }),
+                        style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 6.dp))
                     LazyColumn(Modifier.weight(1f)) {
-                        items(all, key = { it.id }) { pl ->
+                        items(all.filter { it.name.contains(query.trim(), ignoreCase = true) }, key = { it.id }) { pl ->
                             val on = pl.id in checked
                             val allowed = dst?.supportsLibrary(pl.id, asTarget = true) != false
                             Row(
@@ -180,30 +187,32 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                         val chosen = all.filter { it.id in checked && dst.supportsLibrary(it.id, asTarget = true) }
                         val reused = chosen.count { it.id in existing }
                         val fresh = chosen.size - reused
-                        var startNow by remember { mutableStateOf(true) }
+                        var startNow by remember { mutableStateOf(!yandex) }
+                        val hasExistingMirror = yandex && chosen.any { existing[it.id]?.mirrorRemovals == true }
                         FitDialog(
                             onDismissRequest = { confirm = false },
                             title = { Text(stringResource(R.string.transfer_confirm_title)) },
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(stringResource(R.string.transfer_confirm_route, src.label(ctx), dst.label(ctx)), style = MaterialTheme.typography.titleSmall)
+                                    if (yandex) Text(stringResource(R.string.migration_review_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (fresh > 0) Text("• " + pluralStringResource(R.plurals.transfer_confirm_new, fresh, fresh))
                                     if (reused > 0) Text("• " + pluralStringResource(if (startNow) R.plurals.transfer_confirm_rerun else R.plurals.transfer_confirm_kept, reused, reused))
                                     if (fresh > 0) {
                                         Text("• " + stringResource(R.string.editor_schedule) + ": " + scheduleLabel(schedule))
                                         Text("• " + stringResource(R.string.transfer_confirm_adds_only, dst.label(ctx)))
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { startNow = !startNow }) {
-                                        Checkbox(checked = startNow, onCheckedChange = { startNow = it })
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(enabled = !hasExistingMirror) { startNow = !startNow }) {
+                                        Checkbox(checked = startNow, enabled = !hasExistingMirror, onCheckedChange = { startNow = it })
                                         Text(stringResource(R.string.transfer_confirm_start_now))
                                     }
                                 }
                             },
                             confirmButton = {
-                                TextButton(enabled = startNow || fresh > 0, onClick = {
+                                TextButton(enabled = (startNow && !hasExistingMirror) || fresh > 0, onClick = {
                                     confirm = false
                                     busy = true
-                                    val run = startNow
+                                    val run = startNow && !hasExistingMirror
                                     scope.launch {
                                         val ids = chosen.map { pl ->
                                             val job = existing[pl.id] ?: SyncJob(

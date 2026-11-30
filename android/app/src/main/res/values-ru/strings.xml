@@ -4013,4 +4013,7 @@
     <string name="yandex_device_code">Откройте Яндекс в браузере и введите этот код для подтверждения доступа.</string>
     <string name="yandex_device_open">Открыть Яндекс ID</string>
     <string name="transfer_preserve_order">Сохранять порядок источника (может занять больше времени)</string>
+    <string name="migration_search">Поиск по медиатеке</string>
+    <string name="migration_selected">Выбрано: %1$d</string>
+    <string name="migration_review_hint">Сначала подготовьте перенос и проверьте отдельные задания. Существующие задания с удалением нельзя запускать из этого окна.</string>
 </resources>

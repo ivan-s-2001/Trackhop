@@ -162,6 +162,6 @@ internal fun Web.yandexCleanup(r: Web.Req) {
         } ?: return redirect(r.ex, "$back&err=${q("Cleanup already running.")}")
         return redirect(r.ex, "/tools/task/${q(task.id)}")
     }
-    val body = notice(r) + """<div class="card"><p>Cleanup is separate from migration. It requires all source sections to have been mirrored and verified. No playlist is selected automatically. Other syncs' playlists are protected.</p>${Html.postButton("/yandex-migrate/cleanup", "Preview extra playlists", fields = mapOf("src" to src, "dst" to dst, "action" to "preview"))}<p><a href="/yandex-migrate/batch?src=${q(src)}&amp;dst=${q(dst)}">Back to migration</a></p></div>"""
+    val body = notice(r) + migrationSteps(4) + """<div class="card"><p>Cleanup is separate from migration. It requires all source sections to have been mirrored and verified. No playlist is selected automatically. Other syncs' playlists are protected.</p>${Html.postButton("/yandex-migrate/cleanup", "Preview extra playlists", fields = mapOf("src" to src, "dst" to dst, "action" to "preview"))}<p><a href="/yandex-migrate/batch?src=${q(src)}&amp;dst=${q(dst)}">Back to migration</a></p></div>"""
     send(r.ex, 200, page(title, body))
 }
