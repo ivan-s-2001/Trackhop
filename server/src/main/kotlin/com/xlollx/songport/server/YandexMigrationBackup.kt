@@ -5,7 +5,6 @@ import com.xlollx.songport.model.Track
 import com.xlollx.songport.providers.MusicProvider
 import com.xlollx.songport.platform.Env
 import com.xlollx.songport.net.json
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -17,15 +16,9 @@ internal object YandexMigrationBackup {
     @Serializable data class Library(val provider: String, val accountName: String?, val sections: List<Section>)
     @Serializable data class Snapshot(val schema: Int = 1, val createdAt: Long, val source: Library, val destination: Library)
 
-    internal suspend fun read(env: Env, provider: MusicProvider): Library = withContext(MusicProvider.FreshRead) {
-        val lists = (provider.libraryEntries(env, false) + provider.playlists(env)).distinctBy { it.id }
-        val sections = lists.map { p ->
-            val tracks = provider.tracks(env, p.id)
-            if (p.trackCount >= 0 && p.trackCount != tracks.size)
-                error("Incomplete or changed playlist: ${p.name} (${tracks.size}/${p.trackCount})")
-            Section(p, tracks)
-        }
-        Library(provider.id, provider.accountName(env), sections)
+    internal suspend fun read(env: Env, provider: MusicProvider): Library {
+        val library = com.xlollx.songport.sync.MigrationSnapshot.read(env, provider)
+        return Library(library.provider, library.accountName, library.sections.map { Section(it.playlist, it.tracks) })
     }
 
     suspend fun capture(env: Env, source: MusicProvider, destination: MusicProvider): File {

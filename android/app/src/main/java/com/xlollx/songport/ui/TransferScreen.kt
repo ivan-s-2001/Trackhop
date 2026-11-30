@@ -88,6 +88,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     var keepOrder by remember(srcId) { mutableStateOf(srcId.substringBefore('@') == YandexMusicProvider.SERVICE) }
     var query by remember(srcId) { mutableStateOf("") }
     val yandex = src?.serviceId == YandexMusicProvider.SERVICE
+    val migrationMode = yandex && dst?.serviceId in setOf("spotify_bridge", "ytm")
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var reviewJobs by remember { mutableStateOf<List<SyncJob>?>(null) }
@@ -133,6 +134,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             ServiceChips(targets, dstId) { dstId = it }
             Spacer(Modifier.height(10.dp))
+            if (!migrationMode) {
             Text(stringResource(R.string.editor_schedule), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -141,6 +143,9 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { keepOrder = !keepOrder }) {
                 Checkbox(checked = keepOrder, onCheckedChange = { keepOrder = it })
                 Text(stringResource(R.string.transfer_preserve_order))
+            }
+            } else {
+                Text(stringResource(R.string.migration_add_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(10.dp))
 
@@ -153,18 +158,18 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                 all.isEmpty() -> Text(stringResource(R.string.transfer_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { checked = all.filter { dst?.supportsLibrary(it.id, asTarget = true) != false }.map { it.id }.toSet() }) { Text(stringResource(R.string.transfer_select_all)) }
+                        TextButton(onClick = { checked = all.filter { dst?.supportsLibrary(it.id, asTarget = true) == true && (!migrationMode || it.id !in existing) }.map { it.id }.toSet() }) { Text(stringResource(R.string.transfer_select_all)) }
                         TextButton(onClick = { checked = emptySet() }) { Text(stringResource(R.string.transfer_select_none)) }
                     }
                     OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                         label = { Text(stringResource(R.string.migration_search)) }, modifier = Modifier.fillMaxWidth())
                     if (yandex && dst?.serviceId in setOf("spotify_bridge", "ytm")) Text(stringResource(R.string.migration_existing_skip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.migration_selected, all.count { it.id in checked && dst?.supportsLibrary(it.id, true) == true }),
+                    Text(stringResource(R.string.migration_selected, all.count { it.id in checked && dst?.supportsLibrary(it.id, true) == true && (!migrationMode || it.id !in existing) }),
                         style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 6.dp))
                     LazyColumn(Modifier.weight(1f)) {
                         items(all.filter { it.name.contains(query.trim(), ignoreCase = true) }, key = { it.id }) { pl ->
                             val on = pl.id in checked
-                            val allowed = dst?.supportsLibrary(pl.id, asTarget = true) != false
+                            val allowed = dst?.supportsLibrary(pl.id, asTarget = true) == true && (!migrationMode || pl.id !in existing)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth().clickable(enabled = allowed) { checked = if (on) checked - pl.id else checked + pl.id },
@@ -175,7 +180,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                                     val detail = listOfNotNull(
                                         if (pl.trackCount >= 0) stringResource(R.string.tracks_count, pl.trackCount) else null,
                                         if (pl.id in existing) stringResource(R.string.transfer_existing) else null,
-                                        if (!allowed) stringResource(R.string.transfer_unsupported, dst?.label(ctx) ?: "") else null,
+                                        if (dst?.supportsLibrary(pl.id, asTarget = true) != true) stringResource(R.string.transfer_unsupported, dst?.label(ctx) ?: "") else null,
                                     ).joinToString(" · ")
                                     if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
