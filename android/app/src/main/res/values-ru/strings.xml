@@ -4032,4 +4032,15 @@
     <string name="migration_backup_saved">Обе медиатеки сохранены локально</string>
     <string name="migration_hide_details">Скрыть подробности</string>
     <string name="migration_show_details">Показать несовпадения</string>
+    <string name="migration_restore">Восстановить</string>
+    <string name="migration_restore_note">Восстановление недостающих записей в исходном сервисе. Плейлисты создаются как новые приватные копии. Существующая музыка не удаляется.</string>
+    <string name="migration_restore_empty">Локальных резервных копий пока нет.</string>
+    <string name="migration_restore_choose">Выбрать другую копию</string>
+    <string name="migration_restore_target">Восстановить в аккаунт</string>
+    <string name="migration_restore_connect">Сначала подключите исходный сервис.</string>
+    <string name="migration_restore_complete">Восстановление проверено</string>
+    <string name="migration_restore_count">Записей для добавления: %1$d</string>
+    <string name="migration_restore_copy">Новый приватный плейлист</string>
+    <string name="migration_restore_skipped">Не поддерживается: %1$s</string>
+    <string name="migration_restore_confirm">Подтверждаю добавочное восстановление в этот аккаунт.</string>
 </resources>

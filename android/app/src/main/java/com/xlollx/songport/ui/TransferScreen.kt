@@ -92,6 +92,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var reviewJobs by remember { mutableStateOf<List<SyncJob>?>(null) }
+    var restore by remember { mutableStateOf(false) }
 
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(srcId, reload) {
@@ -109,6 +110,10 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             .associateBy { it.source.playlistId!! }
     }
 
+    if (restore) {
+        MigrationRestoreScreen(onClose = { restore = false })
+        return
+    }
     val reviewing = reviewJobs
     if (reviewing != null) {
         MigrationReviewScreen(reviewing, onClose = { reviewJobs = null }, onDone = onDone)
@@ -120,7 +125,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.transfer_title)) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.nav_back)) } },
-                actions = { HelpButton(Helps.transfer) },
+                actions = { TextButton(onClick = { restore = true }) { Text(stringResource(R.string.migration_restore)) }; HelpButton(Helps.transfer) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

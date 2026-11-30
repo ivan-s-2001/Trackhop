@@ -3790,4 +3790,15 @@
     <string name="migration_backup_saved">Both libraries backed up locally</string>
     <string name="migration_hide_details">Hide details</string>
     <string name="migration_show_details">Show unmatched entries</string>
+    <string name="migration_restore">Restore</string>
+    <string name="migration_restore_note">Restore missing library items to the original service. Playlists become new private copies. No existing music is deleted.</string>
+    <string name="migration_restore_empty">No local migration backups.</string>
+    <string name="migration_restore_choose">Choose another backup</string>
+    <string name="migration_restore_target">Restore to account</string>
+    <string name="migration_restore_connect">Connect the original service first.</string>
+    <string name="migration_restore_complete">Recovery verified</string>
+    <string name="migration_restore_count">Entries to add: %1$d</string>
+    <string name="migration_restore_copy">New private playlist</string>
+    <string name="migration_restore_skipped">Unsupported: %1$s</string>
+    <string name="migration_restore_confirm">I confirm additive recovery to this account.</string>
 </resources>
