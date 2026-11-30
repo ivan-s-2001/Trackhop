@@ -49,7 +49,9 @@ if (-not (Test-Path $gradle)) {
     $zip = Join-Path $cache "gradle-$gradleVersion-bin.zip"
     $url = "https://services.gradle.org/distributions/gradle-$gradleVersion-bin.zip"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $expected = ((Invoke-WebRequest -UseBasicParsing "$url.sha256").Content.Trim() -split '\s+')[0]
+    $checksumPath = Join-Path $cache "gradle-$gradleVersion-bin.zip.sha256"
+    Invoke-WebRequest -UseBasicParsing "$url.sha256" -OutFile $checksumPath
+    $expected = ((Get-Content -LiteralPath $checksumPath -Raw -Encoding ASCII).Trim() -split '\s+')[0]
     if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid Gradle checksum response.' }
     Invoke-WebRequest -UseBasicParsing $url -OutFile $zip
     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Gradle SHA256 mismatch.' }
