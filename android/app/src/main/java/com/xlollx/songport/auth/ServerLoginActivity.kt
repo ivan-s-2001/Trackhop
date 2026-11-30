@@ -105,6 +105,11 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var qcCode by remember { mutableStateOf<String?>(null) }
     var qcJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val jellyfin = (provider as? JellyfinProvider)?.takeIf { it.supportsQuickConnect }
+    val yandex = provider as? YandexMusicProvider
+    var yaClient by rememberSaveable { mutableStateOf("") }
+    var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
+    var yaCode by remember { mutableStateOf<String?>(null) }
+    var yaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // Last.fm with the password needs a key and its shared secret: asked here when the build has none.
     val lastfm = provider.serviceId == LastFmProvider.SERVICE
     val keyMissing = remember { lastfm && !com.xlollx.songport.ui.LastFmKey.complete(ctx) }
@@ -192,6 +197,39 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 if (busy) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.login_checking)) }
                 else Text(stringResource(R.string.login_submit))
             }
+            if (yandex != null) {
+                Text(stringResource(R.string.yandex_device_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = yaClient, onValueChange = { yaClient = it; error = null }, singleLine = true, enabled = !busy,
+                    label = { Text("OAuth Client ID") }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = yaSecret, onValueChange = { yaSecret = it; error = null }, singleLine = true, enabled = !busy,
+                    label = { Text("OAuth Client Secret") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedButton(
+                    enabled = !busy && yaClient.isNotBlank() && yaSecret.isNotBlank(),
+                    onClick = {
+                        busy = true; error = null
+                        yaJob = scope.launch {
+                            try {
+                                val device = yandex.startDeviceLogin(yaClient)
+                                yaCode = device.code
+                                yandex.finishDeviceLogin(com.xlollx.songport.platform.AndroidEnv.of(ctx), device, yaClient, yaSecret)
+                                yaCode = null
+                                yaSecret = ""
+                                onDone(ctx.getString(R.string.auth_done, provider.displayName))
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = e.userMessage(ctx)
+                            } finally { yaCode = null; busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.yandex_device_login)) }
+            }
             if (jellyfin != null) {
                 androidx.compose.material3.OutlinedButton(
                     enabled = !busy && url.isNotBlank(),
@@ -226,6 +264,32 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 Text(stringResource(R.string.login_qc_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    yaCode?.let { code ->
+        FitDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.yandex_device_login)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.yandex_device_code))
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(code, style = MaterialTheme.typography.displaySmall)
+                    }
+                    androidx.compose.material3.TextButton(onClick = {
+                        try {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(YandexMusicProvider.DEVICE_URL)))
+                        } catch (e: Exception) { error = e.userMessage(ctx) }
+                    }) { Text(stringResource(R.string.yandex_device_open)) }
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { yaJob?.cancel(); yaCode = null; busy = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
     qcCode?.let { code ->
         FitDialog(

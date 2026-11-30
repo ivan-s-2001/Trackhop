@@ -9,6 +9,9 @@ import com.xlollx.songport.platform.Env
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import java.time.OffsetDateTime
+import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Read-only source using the unofficial Yandex Music API. Never writes to Yandex. */
 class YandexMusicProvider(override val slot: String = "") : CredentialsProvider() {
@@ -57,6 +60,43 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
             userName = account["displayName"].str ?: account["login"].str ?: uid))
     }
 
+    /** Device sign-in uses only client credentials supplied by the user, never an embedded third-party secret. */
+    data class DeviceCode(val code: String, val deviceCode: String, val expiresSeconds: Long, val intervalSeconds: Long)
+
+    suspend fun startDeviceLogin(clientId: String): DeviceCode {
+        val response = Http.send("POST", "$OAUTH/device/code",
+            body = Http.form(mapOf("client_id" to clientId.trim(),
+                "device_id" to UUID.randomUUID().toString(), "device_name" to "Trackhop")))
+        if (!response.ok) throw ProviderException("Yandex OAuth: HTTP ${response.code}")
+        val j = parseJson(response.body)
+        return DeviceCode(required(j["user_code"].str, "user code"),
+            required(j["device_code"].str, "device code"),
+            (j["expires_in"].long ?: 300L).coerceIn(1L, 1800L),
+            (j["interval"].long ?: 5L).coerceIn(5L, 60L))
+    }
+
+    suspend fun finishDeviceLogin(ctx: Env, device: DeviceCode, clientId: String, clientSecret: String) {
+        val token = withTimeoutOrNull(device.expiresSeconds * 1000L) {
+            var interval = device.intervalSeconds
+            var access: String? = null
+            while (access == null) {
+                delay(interval * 1000L)
+                val response = Http.send("POST", "$OAUTH/token", body = Http.form(mapOf(
+                    "grant_type" to "device_code", "code" to device.deviceCode,
+                    "client_id" to clientId.trim(), "client_secret" to clientSecret.trim())))
+                val j = parseJson(response.body)
+                when {
+                    response.ok -> access = required(j["access_token"].str, "OAuth token")
+                    j["error"].str == "authorization_pending" -> Unit
+                    j["error"].str == "slow_down" -> interval = (interval + 5L).coerceAtMost(120L)
+                    else -> throw ProviderException("Yandex OAuth: ${j["error"].str ?: "HTTP ${response.code}"}")
+                }
+            }
+            access
+        } ?: throw ProviderException("Yandex OAuth: device code expired")
+        login(ctx, "", "", token)
+    }
+
     private suspend fun read(ctx: Env, path: String, ids: List<String>? = null): JsonElement =
         call(creds(ctx).accessToken, path, ids)
 
@@ -75,11 +115,15 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         val path = userPath(ctx)
         return when (playlistId) {
             MusicProvider.LIKED_ID -> {
-                val entries = requireArray(read(ctx, "$path/likes/tracks?if-modified-since-revision=0")["library"]["tracks"])
-                resolve(ctx, entries)
+                val library = read(ctx, "$path/likes/tracks?if-modified-since-revision=0")["library"]
+                val entries = requireArray(library["tracks"])
+                val count = library["totalCount"].int
+                if (count != null && count != entries.size) throw ProviderException("Yandex Music: incomplete likes")
+                val tracks = resolve(ctx, entries)
+                newestFirst(tracks)
             }
-            MusicProvider.ALBUMS_ID -> requireArray(read(ctx, "$path/likes/albums?rich=true")).map { entity(it, "album") }
-            MusicProvider.ARTISTS_ID -> requireArray(read(ctx, "$path/likes/artists?with-timestamps=true")).map { entity(it, "artist") }
+            MusicProvider.ALBUMS_ID -> newestFirst(requireArray(read(ctx, "$path/likes/albums?rich=true")).map { entity(it, "album") })
+            MusicProvider.ARTISTS_ID -> newestFirst(requireArray(read(ctx, "$path/likes/artists?with-timestamps=true")).map { entity(it, "artist") })
             else -> {
                 val parts = playlistId.split(':')
                 if (parts.size != 2 || parts.any { !it.matches(Regex("[0-9]+")) }) throw ProviderException("Yandex Music: invalid playlist ID")
@@ -117,10 +161,15 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
     companion object {
         const val SERVICE = "yandex_music"
         private const val BASE = "https://api.music.yandex.net"
+        private const val OAUTH = "https://oauth.yandex.ru"
+        const val DEVICE_URL = "https://oauth.yandex.ru/device"
         internal fun requireArray(value: JsonElement?): List<JsonElement> =
             value as? JsonArray ?: throw ProviderException("Yandex Music: incomplete or unexpected library response")
         private fun required(value: String?, field: String): String =
             value?.takeIf { it.isNotBlank() } ?: throw ProviderException("Yandex Music: missing $field")
+        // A partial timestamp set cannot reliably be sorted: keep the API order in that case.
+        internal fun newestFirst(tracks: List<Track>): List<Track> =
+            if (tracks.all { it.addedAt > 0 }) tracks.sortedByDescending { it.addedAt } else tracks
         internal fun date(value: String?): Long =
             value?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
         private fun names(value: JsonElement?) = value.arr.mapNotNull { it["name"].str }

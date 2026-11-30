@@ -22,6 +22,13 @@ class YandexMusicProviderTest {
         assertEquals("5:42", playlist.id)
         assertFalse(playlist.ownedByMe)
     }
+    @Test fun chronologicalOrderOnlyWhenKnown() {
+        val old = Track("1", "Old", addedAt = 10)
+        val fresh = Track("2", "Fresh", addedAt = 20)
+        val unknown = Track("3", "Unknown")
+        assertEquals(listOf(fresh, old), YandexMusicProvider.newestFirst(listOf(old, fresh)))
+        assertEquals(listOf(old, unknown, fresh), YandexMusicProvider.newestFirst(listOf(old, unknown, fresh)))
+    }
     @Test fun sourceOnly() {
         val provider = YandexMusicProvider()
         assertFalse(provider.canWrite)

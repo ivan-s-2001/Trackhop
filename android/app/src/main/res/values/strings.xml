@@ -3766,4 +3766,9 @@
     <string name="provider_note_yandex">Read your Yandex Music library using an OAuth token. Experimental, read-only.</string>
     <string name="login_yandex_token">Yandex Music OAuth token</string>
     <string name="login_hint_yandex">Enter your own Yandex Music OAuth token. Do not enter your password.</string>
+    <string name="yandex_device_hint">Alternatively, use device sign-in with a Yandex OAuth client that has Music access. Client credentials are not saved.</string>
+    <string name="yandex_device_login">Sign in with Yandex ID (device code)</string>
+    <string name="yandex_device_code">Open Yandex in your browser and enter this code to approve access.</string>
+    <string name="yandex_device_open">Open Yandex ID</string>
+    <string name="transfer_preserve_order">Keep source order (may take longer)</string>
 </resources>

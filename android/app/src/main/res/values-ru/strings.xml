@@ -4005,4 +4005,12 @@
     </string-array>
     <string name="setup_long_way_show">Длинный путь (7 шагов, как раньше)</string>
     <string name="setup_long_way_hide">Скрыть длинный путь</string>
+    <string name="provider_note_yandex">Чтение медиатеки Яндекс Музыки. Экспериментальный коннектор, только чтение.</string>
+    <string name="login_yandex_token">OAuth-токен Яндекс Музыки</string>
+    <string name="login_hint_yandex">Введите свой OAuth-токен Яндекс Музыки. Не вводите пароль от аккаунта.</string>
+    <string name="yandex_device_hint">Также можно войти по коду устройства через OAuth-клиент с доступом к Музыке. Ключи клиента не сохраняются.</string>
+    <string name="yandex_device_login">Войти через Яндекс ID (код устройства)</string>
+    <string name="yandex_device_code">Откройте Яндекс в браузере и введите этот код для подтверждения доступа.</string>
+    <string name="yandex_device_open">Открыть Яндекс ID</string>
+    <string name="transfer_preserve_order">Сохранять порядок источника (может занять больше времени)</string>
 </resources>

@@ -85,6 +85,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var checked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var schedule by remember { mutableStateOf(Schedule.MANUAL) }
+    var keepOrder by remember(srcId) { mutableStateOf(srcId.substringBefore('@') == YandexMusicProvider.SERVICE) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
 
@@ -128,6 +129,10 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Schedule.entries.forEach { s -> FilterChip(selected = schedule == s, onClick = { schedule = s }, label = { Text(scheduleLabel(s)) }) }
             }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { keepOrder = !keepOrder }) {
+                Checkbox(checked = keepOrder, onCheckedChange = { keepOrder = it })
+                Text(stringResource(R.string.transfer_preserve_order))
+            }
             Spacer(Modifier.height(10.dp))
 
             val all = lists
@@ -165,7 +170,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         if (busy) { CircularProgressIndicator(Modifier.width(20.dp).height(20.dp)); Spacer(Modifier.width(8.dp)) }
-                        Button(enabled = !busy && checked.isNotEmpty() && dst != null && src != null && srcId != dstId, onClick = { confirm = true }) {
+                        Button(enabled = !busy && all.any { it.id in checked && dst?.supportsLibrary(it.id, asTarget = true) == true } && dst != null && src != null && srcId != dstId, onClick = { confirm = true }) {
                             Text(pluralStringResource(R.plurals.transfer_run, checked.size, checked.size))
                         }
                     }
@@ -208,6 +213,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                                                 // Liked songs, albums and artists go to the same library slot on the target.
                                                 target = PlaylistRef(provider = dstId, playlistId = pl.id.takeIf { MusicProvider.isLibrary(it) }, playlistName = pl.name),
                                                 schedule = schedule,
+                                                keepOrder = keepOrder,
                                             ).also { store.upsertJob(it); Scheduler.apply(ctx, it) }
                                             job.id
                                         }
