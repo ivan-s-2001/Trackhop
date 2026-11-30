@@ -3774,4 +3774,20 @@
     <string name="migration_search">Search library</string>
     <string name="migration_selected">Selected: %1$d</string>
     <string name="migration_review_hint">Prepare the transfers first and review individual syncs before running. Existing mirror jobs cannot be started from this dialog.</string>
+    <string name="migration_existing_skip">Existing transfers are not duplicated; review them in Syncs.</string>
+    <string name="migration_preview_all">Preview migration</string>
+    <string name="migration_backup_exported">Backup exported</string>
+    <string name="migration_backup_error">Backup or preview failed</string>
+    <string name="migration_backup_working">Backing up both libraries…</string>
+    <string name="migration_export_backup">Save JSON backup to device</string>
+    <string name="migration_run_confirm">I reviewed the results. Add matched entries only.</string>
+    <string name="migration_batch_limit">Select at most 150 new sections per run.</string>
+    <string name="migration_changed">Accounts or existing syncs changed. Reopen migration.</string>
+    <string name="migration_run_batch">Start transfer</string>
+    <string name="migration_review_totals">Add: %1$d · Present: %2$d · Review: %3$d</string>
+    <string name="migration_add_only">Add only. Nothing is deleted; unmatched entries need review. Matches are checked again when the transfer runs.</string>
+    <string name="migration_retry">Retry preview</string>
+    <string name="migration_backup_saved">Both libraries backed up locally</string>
+    <string name="migration_hide_details">Hide details</string>
+    <string name="migration_show_details">Show unmatched entries</string>
 </resources>

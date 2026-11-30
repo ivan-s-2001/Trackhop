@@ -71,7 +71,6 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     val store = remember { Store.get(ctx) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    ScreenBackHandler(onClose)
 
     // Come nell'editor: i connettori collegati, piu' "File" (sempre disponibile) come destinazione.
     val connected = remember { Providers.connectors().filter { it.isConnected(ctx) } }
@@ -91,6 +90,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     val yandex = src?.serviceId == YandexMusicProvider.SERVICE
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var reviewJobs by remember { mutableStateOf<List<SyncJob>?>(null) }
 
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(srcId, reload) {
@@ -108,6 +108,12 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             .associateBy { it.source.playlistId!! }
     }
 
+    val reviewing = reviewJobs
+    if (reviewing != null) {
+        MigrationReviewScreen(reviewing, onClose = { reviewJobs = null }, onDone = onDone)
+        return
+    }
+    ScreenBackHandler(onClose)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -152,6 +158,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                     }
                     OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                         label = { Text(stringResource(R.string.migration_search)) }, modifier = Modifier.fillMaxWidth())
+                    if (yandex && dst?.serviceId in setOf("spotify_bridge", "ytm")) Text(stringResource(R.string.migration_existing_skip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.migration_selected, all.count { it.id in checked && dst?.supportsLibrary(it.id, true) == true }),
                         style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 6.dp))
                     LazyColumn(Modifier.weight(1f)) {
@@ -177,8 +184,18 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         if (busy) { CircularProgressIndicator(Modifier.width(20.dp).height(20.dp)); Spacer(Modifier.width(8.dp)) }
-                        Button(enabled = !busy && all.any { it.id in checked && dst?.supportsLibrary(it.id, asTarget = true) == true } && dst != null && src != null && srcId != dstId, onClick = { confirm = true }) {
-                            Text(pluralStringResource(R.plurals.transfer_run, checked.size, checked.size))
+                        Button(enabled = !busy && all.any { it.id in checked && dst?.supportsLibrary(it.id, asTarget = true) == true } && dst != null && src != null && srcId != dstId && (!yandex || dst.serviceId !in setOf("spotify_bridge", "ytm") || all.any { it.id in checked && it.id !in existing && dst.supportsLibrary(it.id, true) }), onClick = {
+                            if (yandex && dst?.serviceId in setOf("spotify_bridge", "ytm")) {
+                                reviewJobs = all.filter { it.id in checked && dst?.supportsLibrary(it.id, true) == true && it.id !in existing }.map { pl ->
+                                    SyncJob(id = UUID.randomUUID().toString(), name = pl.name,
+                                        source = PlaylistRef(srcId, pl.id, pl.name),
+                                        target = PlaylistRef(dstId, pl.id.takeIf { MusicProvider.isLibrary(it) }, pl.name),
+                                        schedule = Schedule.MANUAL, keepOrder = true)
+                                }
+                            } else confirm = true
+                        }) {
+                            if (yandex && dst?.serviceId in setOf("spotify_bridge", "ytm")) Text(stringResource(R.string.migration_preview_all))
+                            else Text(pluralStringResource(R.plurals.transfer_run, checked.size, checked.size))
                         }
                     }
                     // Second step: nothing is created until the summary is confirmed (05/11: syncs left on

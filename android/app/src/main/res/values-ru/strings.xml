@@ -4016,4 +4016,20 @@
     <string name="migration_search">Поиск по медиатеке</string>
     <string name="migration_selected">Выбрано: %1$d</string>
     <string name="migration_review_hint">Сначала подготовьте перенос и проверьте отдельные задания. Существующие задания с удалением нельзя запускать из этого окна.</string>
+    <string name="migration_existing_skip">Существующие задания не дублируются — проверьте их в разделе синхронизаций.</string>
+    <string name="migration_preview_all">Проверить перенос</string>
+    <string name="migration_backup_exported">Резервная копия экспортирована</string>
+    <string name="migration_backup_error">Ошибка резервного копирования или проверки</string>
+    <string name="migration_backup_working">Создание резервных копий медиатек…</string>
+    <string name="migration_export_backup">Сохранить резервную копию JSON</string>
+    <string name="migration_run_confirm">Я проверил результаты. Добавить только сопоставленные записи.</string>
+    <string name="migration_batch_limit">Выберите не более 150 новых разделов за один запуск.</string>
+    <string name="migration_changed">Аккаунты или задания изменились. Откройте перенос заново.</string>
+    <string name="migration_run_batch">Начать перенос</string>
+    <string name="migration_review_totals">Добавить: %1$d · Уже есть: %2$d · Проверить: %3$d</string>
+    <string name="migration_add_only">Только добавление. Ничего не удаляется; спорные совпадения требуют проверки. При запуске перенос проверит совпадения повторно.</string>
+    <string name="migration_retry">Повторить проверку</string>
+    <string name="migration_backup_saved">Обе медиатеки сохранены локально</string>
+    <string name="migration_hide_details">Скрыть подробности</string>
+    <string name="migration_show_details">Показать несовпадения</string>
 </resources>
