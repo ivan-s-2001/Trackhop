@@ -4050,4 +4050,10 @@
     <string name="migration_not_connected">Не подключено</string>
     <string name="migration_connect_now">Подключить</string>
     <string name="migration_refresh_accounts">Обновить статус</string>
+    <string name="migration_phone_export">Перенести входы на Windows</string>
+    <string name="migration_phone_warning">Файл содержит доступ к аккаунтам. Задайте пароль от 10 символов. Храните пароль отдельно и удалите файл после подключения своего компьютера.</string>
+    <string name="migration_phone_password">Пароль</string>
+    <string name="migration_phone_again">Повторите пароль</string>
+    <string name="migration_phone_saved">Зашифрованный файл сохранён</string>
+    <string name="migration_phone_failed">Не удалось сохранить авторизацию</string>
 </resources>

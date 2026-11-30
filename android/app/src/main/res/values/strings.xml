@@ -3808,4 +3808,10 @@
     <string name="migration_not_connected">Not connected</string>
     <string name="migration_connect_now">Connect</string>
     <string name="migration_refresh_accounts">Refresh status</string>
+    <string name="migration_phone_export">Export sign-ins for Windows</string>
+    <string name="migration_phone_warning">The encrypted file contains account access. Choose a password of at least 10 characters. Keep it separate from the file and delete the file after connecting your own computer.</string>
+    <string name="migration_phone_password">Password</string>
+    <string name="migration_phone_again">Repeat password</string>
+    <string name="migration_phone_saved">Encrypted file saved</string>
+    <string name="migration_phone_failed">Could not export sign-ins</string>
 </resources>

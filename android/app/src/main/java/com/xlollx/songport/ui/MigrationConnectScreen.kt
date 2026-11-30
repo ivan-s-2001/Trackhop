@@ -1,6 +1,14 @@
 package com.xlollx.songport.ui
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.xlollx.songport.data.EncryptedBackup
+import com.xlollx.songport.platform.env
+import com.xlollx.songport.sync.FullBackup
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +50,63 @@ internal fun MigrationConnectScreen(onClose: () -> Unit, onDone: () -> Unit) {
         } finally { busy = false }
     }
     val ready = YandexMusicProvider.SERVICE in accounts && services.drop(1).any { it in accounts }
+    val scope = rememberCoroutineScope()
+    var exportDialog by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var exportStatus by remember { mutableStateOf("") }
+    var sealed by remember { mutableStateOf<String?>(null) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val content = sealed
+        sealed = null
+        if (uri != null && content != null) scope.launch {
+            exportStatus = try {
+                withContext(Dispatchers.IO) {
+                    val out = ctx.contentResolver.openOutputStream(uri) ?: error("Cannot save")
+                    out.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                }
+                ctx.getString(R.string.migration_phone_saved)
+            } catch (_: Exception) { ctx.getString(R.string.migration_phone_failed) }
+        }
+    }
+    if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false; password = ""; again = "" },
+        title = { Text(stringResource(R.string.migration_phone_export)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.migration_phone_warning))
+                OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.migration_phone_password)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(again, { again = it }, label = { Text(stringResource(R.string.migration_phone_again)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            }
+        }, dismissButton = { TextButton(onClick = { exportDialog = false; password = ""; again = "" }) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = { Button(enabled = password.length >= 10 && password == again, onClick = {
+            val pass = password.toCharArray()
+            password = ""; again = ""; exportDialog = false; busy = true
+            scope.launch {
+                try {
+                    sealed = withContext(Dispatchers.IO) {
+                        val web = FullBackup.webSessions(ctx).sessions
+                        val filtered = web?.let {
+                            val root = Json.parseToJsonElement(it.data).jsonObject
+                            val rows = root["sessions"]?.jsonArray.orEmpty().filter { row ->
+                                val o = row.jsonObject
+                                o["service"]?.jsonPrimitive?.contentOrNull in setOf("spotify", "ytm") &&
+                                    o["slot"]?.jsonPrimitive?.contentOrNull.orEmpty().isEmpty()
+                            }.map { row ->
+                                val o = row.jsonObject
+                                val values = o["values"]?.jsonObject.orEmpty().filterKeys { k -> k in setOf("cookies", "channel") }
+                                JsonObject(o.filterKeys { k -> k in setOf("service", "slot") } + ("values" to JsonObject(values)))
+                            }
+                            EncryptedBackup.WebSessions(EncryptedBackup.WEB_BRIDGE, JsonObject(root + ("sessions" to JsonArray(rows))).toString())
+                        }
+                        val vault = ctx.env.tokens.get("yandex_music")?.let { mapOf("yandex_music" to it) }.orEmpty()
+                        EncryptedBackup.wrap("{}", EncryptedBackup.Secrets(vault = vault, web = filtered), pass)
+                    }
+                    export.launch("trackhop-signins.trackhop")
+                } catch (_: Exception) { exportStatus = ctx.getString(R.string.migration_phone_failed) }
+                finally { pass.fill('\u0000'); busy = false }
+            }
+        }) { Text(stringResource(R.string.migration_phone_export)) } }
+    )
     ScreenBackHandler(onClose)
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.migration_connect_accounts)) },
@@ -80,6 +145,8 @@ internal fun MigrationConnectScreen(onClose: () -> Unit, onDone: () -> Unit) {
             }
             item {
                 TextButton(enabled = !busy, onClick = { revision++ }) { Text(stringResource(R.string.migration_refresh_accounts)) }
+                OutlinedButton(enabled = !busy && accounts.isNotEmpty(), onClick = { exportDialog = true }) { Text(stringResource(R.string.migration_phone_export)) }
+                if (exportStatus.isNotBlank()) Text(exportStatus)
             }
         }
     }

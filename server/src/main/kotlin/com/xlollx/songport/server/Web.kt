@@ -214,6 +214,7 @@ class Web(
             path == listOf("settings", "schedules") -> schedulesPage(r)
             path == listOf("tofix") -> toFixPage(r)
             path[0] == "playlists" -> playlists(r, path.drop(1))
+            path == listOf("yandex-migrate", "phone") -> migrationPhone(r)
             path == listOf("yandex-migrate", "restore") -> migrationRestore(r)
             path == listOf("yandex-migrate", "cleanup") -> yandexCleanup(r)
             path == listOf("yandex-migrate", "batch") -> yandexBatch(r)

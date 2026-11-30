@@ -16,7 +16,7 @@ internal fun Web.migrationAccounts(): String {
         Triple(SpotifyWebServerProvider.SERVICE, "Spotify", "#1ed760"),
         Triple(YtmServerProvider.SERVICE, "YouTube Music", "#ff3030")
     )
-    return services.joinToString("", """<div class="migration-accounts">""", "</div>") { (id, name, color) ->
+    return services.joinToString("", """<div class="migration-accounts">""", """</div><p><a class="button" href="/yandex-migrate/phone">Connect from Android</a></p>""") { (id, name, color) ->
         val accounts = Providers.connectors().filter { it.serviceId == id }
         val connected = accounts.filter { it.isConnected(env) }
         val status = if (connected.isEmpty()) "Not connected" else connected.joinToString(", ") { it.accountName(env) ?: it.label(env) }
