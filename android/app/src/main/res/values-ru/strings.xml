@@ -4043,4 +4043,11 @@
     <string name="migration_restore_copy">Новый приватный плейлист</string>
     <string name="migration_restore_skipped">Не поддерживается: %1$s</string>
     <string name="migration_restore_confirm">Подтверждаю добавочное восстановление в этот аккаунт.</string>
+    <string name="migration_connect_accounts">Аккаунты</string>
+    <string name="migration_continue">Продолжить перенос</string>
+    <string name="migration_connect_hint">Подключите Яндекс Музыку и хотя бы один сервис назначения. Spotify и YouTube Music используют штатный вход; Яндексу нужен доступ к API Музыки.</string>
+    <string name="migration_connected_as">Подключено: %1$s</string>
+    <string name="migration_not_connected">Не подключено</string>
+    <string name="migration_connect_now">Подключить</string>
+    <string name="migration_refresh_accounts">Обновить статус</string>
 </resources>

@@ -3801,4 +3801,11 @@
     <string name="migration_restore_copy">New private playlist</string>
     <string name="migration_restore_skipped">Unsupported: %1$s</string>
     <string name="migration_restore_confirm">I confirm additive recovery to this account.</string>
+    <string name="migration_connect_accounts">Accounts</string>
+    <string name="migration_continue">Continue to transfer</string>
+    <string name="migration_connect_hint">Connect Yandex Music and at least one destination. Spotify and YouTube Music use their existing sign-in screens; Yandex needs Music API authorization.</string>
+    <string name="migration_connected_as">Connected: %1$s</string>
+    <string name="migration_not_connected">Not connected</string>
+    <string name="migration_connect_now">Connect</string>
+    <string name="migration_refresh_accounts">Refresh status</string>
 </resources>

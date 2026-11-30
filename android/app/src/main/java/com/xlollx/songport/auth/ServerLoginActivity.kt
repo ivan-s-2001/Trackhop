@@ -73,6 +73,12 @@ class ServerLoginActivity : ComponentActivity() {
     }
 
     private fun finishWith(message: String) {
+        if (intent.getBooleanExtra(EXTRA_RETURN_TO_CALLER, false)) {
+            com.xlollx.songport.ui.Connections.invalidate()
+            if (message.isNotBlank()) AuthEvents.post(message)
+            finish()
+            return
+        }
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -84,7 +90,10 @@ class ServerLoginActivity : ComponentActivity() {
         finish()
     }
 
-    companion object { const val EXTRA_PROVIDER = "provider" }
+    companion object {
+        const val EXTRA_PROVIDER = "provider"
+        const val EXTRA_RETURN_TO_CALLER = "return_to_caller"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

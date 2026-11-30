@@ -32,6 +32,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,11 +76,25 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
 
     // Come nell'editor: i connettori collegati, piu' "File" (sempre disponibile) come destinazione.
-    val connected = remember { Providers.connectors().filter { it.isConnected(ctx) } }
+    var connectionRevision by remember { mutableStateOf(0) }
+    var connected by remember { mutableStateOf<List<MusicProvider>>(emptyList()) }
+    var loadingConnections by remember { mutableStateOf(true) }
+    var showConnections by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) { connectionRevision++; onPauseOrDispose { } }
+    LaunchedEffect(connectionRevision) {
+        loadingConnections = true
+        try { connected = withContext(Dispatchers.IO) { Providers.connectors().filter { runCatching { it.isConnected(ctx) }.getOrDefault(false) } } }
+        finally { loadingConnections = false }
+    }
     val sources = connected.filter { it.requiresAuth }
     val targets = (connected + LocalFilesProvider).distinctBy { it.id }.filter { it.canWrite && it.canCreatePlaylists }
     var srcId by remember { mutableStateOf(sources.firstOrNull()?.id ?: "") }
     var dstId by remember { mutableStateOf(targets.firstOrNull { it.id != srcId }?.id ?: "") }
+    LaunchedEffect(connected) {
+        if (sources.none { it.id == srcId }) srcId = (sources.firstOrNull { it.serviceId == YandexMusicProvider.SERVICE } ?: sources.firstOrNull())?.id.orEmpty()
+        if (targets.none { it.id == dstId } || dstId == LocalFilesProvider.id && targets.any { it.serviceId in setOf("spotify_bridge", "ytm") })
+            dstId = (targets.firstOrNull { it.serviceId in setOf("spotify_bridge", "ytm") && it.id != srcId } ?: targets.firstOrNull { it.id != srcId })?.id.orEmpty()
+    }
     val src = sources.firstOrNull { it.id == srcId }
     val dst = targets.firstOrNull { it.id == dstId }
 
@@ -95,7 +112,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
     var restore by remember { mutableStateOf(false) }
 
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(srcId, reload) {
+    LaunchedEffect(srcId, src, reload) {
         lists = null; error = null; checked = emptySet()
         val p = src ?: return@LaunchedEffect
         try {
@@ -110,6 +127,10 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             .associateBy { it.source.playlistId!! }
     }
 
+    if (showConnections || !loadingConnections && sources.isEmpty() && !restore) {
+        MigrationConnectScreen(onClose = { if (sources.isEmpty()) onClose() else showConnections = false }, onDone = { showConnections = false; connectionRevision++ })
+        return
+    }
     if (restore) {
         MigrationRestoreScreen(onClose = { restore = false })
         return
@@ -125,7 +146,7 @@ fun TransferScreen(onClose: () -> Unit, onDone: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.transfer_title)) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.nav_back)) } },
-                actions = { TextButton(onClick = { restore = true }) { Text(stringResource(R.string.migration_restore)) }; HelpButton(Helps.transfer) },
+                actions = { TextButton(onClick = { showConnections = true }) { Text(stringResource(R.string.migration_connect_accounts)) }; TextButton(onClick = { restore = true }) { Text(stringResource(R.string.migration_restore)) }; HelpButton(Helps.transfer) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
