@@ -65,11 +65,24 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
 
     /** Only a distributor's authorized native client, not credentials copied from another app. */
     class DeviceClient(val id: String, val secret: String)
-    fun configuredDeviceClient(): DeviceClient? {
+    fun configuredDeviceClient(ctx: Env? = null): DeviceClient? {
         val client = BuildDefaults["YANDEX_MUSIC_CLIENT_ID"].trim()
         val secret = BuildDefaults["YANDEX_MUSIC_CLIENT_SECRET"].trim()
-        return if (client.isNotBlank() && secret.isNotBlank()) DeviceClient(client, secret) else null
+        return validDeviceClient(client, secret) ?: ctx?.let { localDeviceClient(it) }
     }
+    // Distinct from the account's access token: signing out must not require entering
+    // the installation's own client credentials again. Stored only after explicit opt-in.
+    private val clientVaultKey get() = "$id:oauth-client"
+    fun localDeviceClient(ctx: Env): DeviceClient? =
+        ctx.tokens.get(clientVaultKey)?.let { validDeviceClient(it.userId, it.accessToken) }
+    fun rememberDeviceClient(ctx: Env, clientId: String, clientSecret: String) {
+        val c = validDeviceClient(clientId, clientSecret) ?: throw DeviceAuthException("Invalid OAuth client configuration.")
+        ctx.tokens.set(clientVaultKey, Tokens(accessToken = c.secret, userId = c.id))
+    }
+    fun forgetDeviceClient(ctx: Env) = ctx.tokens.clear(clientVaultKey)
+    private fun validDeviceClient(client: String, secret: String): DeviceClient? =
+        if (client.isNotBlank() && secret.isNotBlank() && client.length <= 256 && secret.length <= 512)
+            DeviceClient(client.trim(), secret.trim()) else null
     private fun deviceId(ctx: Env): String {
         val kv = ctx.keyValues("yandex_device")
         return kv["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString().also { kv["id"] = it }
@@ -108,7 +121,7 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
         }
     }
 
-    suspend fun finishDeviceLogin(ctx: Env, device: DeviceCode, clientId: String, clientSecret: String) {
+    suspend fun finishDeviceLogin(ctx: Env, device: DeviceCode, clientId: String, clientSecret: String, rememberClient: Boolean = false) {
         val token = withTimeoutOrNull(device.expiresSeconds * 1000L) {
             var interval = device.intervalSeconds
             var access: String? = null
@@ -121,6 +134,7 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
             access
         } ?: throw ProviderException("Yandex OAuth: device code expired")
         login(ctx, "", "", token)
+        if (rememberClient) rememberDeviceClient(ctx, clientId, clientSecret)
     }
 
     private suspend fun read(ctx: Env, path: String, ids: List<String>? = null): JsonElement =

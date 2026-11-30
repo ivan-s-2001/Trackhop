@@ -4008,7 +4008,7 @@
     <string name="provider_note_yandex">Чтение медиатеки Яндекс Музыки. Экспериментальный коннектор, только чтение.</string>
     <string name="login_yandex_token">OAuth-токен Яндекс Музыки</string>
     <string name="login_hint_yandex">Введите свой OAuth-токен Яндекс Музыки. Не вводите пароль от аккаунта.</string>
-    <string name="yandex_device_hint">Также можно войти по коду устройства через OAuth-клиент с доступом к Музыке. Ключи клиента не сохраняются.</string>
+    <string name="yandex_device_hint">Вход по коду устройства через OAuth-клиент с доступом к Музыке. После успешного входа клиент можно сохранить на устройстве.</string>
     <string name="yandex_device_login">Войти через Яндекс ID (код устройства)</string>
     <string name="yandex_device_code">Откройте Яндекс в браузере и введите этот код для подтверждения доступа.</string>
     <string name="yandex_device_open">Открыть Яндекс ID</string>
@@ -4056,7 +4056,9 @@
     <string name="migration_phone_again">Повторите пароль</string>
     <string name="migration_phone_saved">Зашифрованный файл сохранён</string>
     <string name="migration_phone_failed">Не удалось сохранить авторизацию</string>
-    <string name="yandex_client_missing">В этой сборке не настроен OAuth-клиент с доступом к Яндекс Музыке. Укажите его в дополнительных настройках.</string>
+    <string name="yandex_client_missing">В сборке нет OAuth-клиента с доступом к Музыке. Укажите разрешённый клиент один раз или используйте действующий токен Музыки.</string>
     <string name="yandex_advanced_login">Дополнительные способы входа</string>
     <string name="yandex_copy_code">Скопировать код</string>
+    <string name="yandex_remember_client">Запомнить клиент на этом устройстве</string>
+    <string name="yandex_forget_client">Удалить сохранённый OAuth-клиент</string>
 </resources>

@@ -6,7 +6,7 @@ In Android, connect Yandex Music and the Spotify/YouTube Music web routes, then 
 
 Likes, saved albums and followed artists sort newest-first when every timestamp is known; otherwise the service's order is preserved. Playlists preserve their listed order. Target services cannot assign original historical save timestamps. Unmatched items need review. Back up destinations before enabling any removals.
 
-Device authorization follows https://yandex.ru/dev/id/doc/ru/codes/screen-code-oauth. Client credentials are not persisted, and the token is validated against the account endpoint before storage. Device login is available in the Android and desktop connector pages. Manual token login remains available on the server.
+Device authorization follows https://yandex.ru/dev/id/doc/ru/codes/screen-code-oauth. Client credentials are not persisted unless explicitly remembered after successful sign-in, and the token is validated against the account endpoint before storage. Device login is available in the Android and desktop connector pages. Manual token login remains available on the server.
 
 No real-account transfer or build has yet been validated. Do not treat this alpha as a verified replacement for an existing library.
 
@@ -39,3 +39,7 @@ Desktop Migration > Restore from backup and Android Transfer > Restore list priv
 ## Device-code sign-in
 
 Like yamusic-rs, the normal flow uses a short user code on ya.ru/device and polls for authorization. Set YANDEX_MUSIC_CLIENT_ID and YANDEX_MUSIC_CLIENT_SECRET to your own authorized native-client credentials in the Desktop launch environment and before building the APK. The APK includes its configured client credentials, so do not supply a confidential server secret. No other application's credentials are reused. Without configuration, advanced manual token/client entry remains available. Music access must be accepted by Yandex; the flow requests music:content and music:read, not write. Not yet tested against live OAuth.
+
+### Reuse authorized device client
+
+The previous read-only Music API connector remains the source. Device code authorization uses the distributor's own configured client, or a user-supplied authorized client remembered locally after a successful Music API validation (opt-in, not committed to Git). A remembered client survives account sign-out; advanced sign-in options provide a forget action. It uses the existing platform token vault and may be included in encrypted full sign-in backups. A build with no authorized client still requires initial configuration; this change does not grant Music API access to an ordinary Yandex ID application. No archive export is required for the API path. Live authorization and builds are unverified.

@@ -115,7 +115,9 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var qcJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val jellyfin = (provider as? JellyfinProvider)?.takeIf { it.supportsQuickConnect }
     val yandex = provider as? YandexMusicProvider
-    val configuredYandex = remember(yandex) { yandex?.configuredDeviceClient() }
+    val yandexEnv = remember(ctx) { com.xlollx.songport.platform.AndroidEnv.of(ctx) }
+    var configuredYandex by remember(yandex, yandexEnv) { mutableStateOf(yandex?.configuredDeviceClient(yandexEnv)) }
+    var rememberYandexClient by rememberSaveable { mutableStateOf(true) }
     var yandexAdvanced by rememberSaveable { mutableStateOf(false) }
     var yaClient by rememberSaveable { mutableStateOf("") }
     var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
@@ -224,6 +226,17 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                     label = { Text("OAuth Client Secret") }, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = rememberYandexClient, onCheckedChange = { rememberYandexClient = it }, enabled = !busy)
+                    Text(stringResource(R.string.yandex_remember_client), style = MaterialTheme.typography.bodySmall)
+                }
+                }
+                if (yandexAdvanced && yandex.localDeviceClient(yandexEnv) != null) {
+                    androidx.compose.material3.TextButton(enabled = !busy, onClick = {
+                        yandex.forgetDeviceClient(yandexEnv)
+                        configuredYandex = yandex.configuredDeviceClient(yandexEnv)
+                        yaClient = ""; yaSecret = ""
+                    }) { Text(stringResource(R.string.yandex_forget_client)) }
                 }
                 Button(
                     enabled = !busy && (configuredYandex != null || yaClient.isNotBlank() && yaSecret.isNotBlank()),
@@ -237,7 +250,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                                 val device = yandex.startDeviceLogin(client, env)
                                 yaVerificationUrl = device.verificationUrl
                                 yaCode = device.code
-                                yandex.finishDeviceLogin(env, device, client, clientSecret)
+                                yandex.finishDeviceLogin(env, device, client, clientSecret, configuredYandex == null && rememberYandexClient)
                                 yaCode = null
                                 yaSecret = ""
                                 onDone(ctx.getString(R.string.auth_done, provider.displayName))
