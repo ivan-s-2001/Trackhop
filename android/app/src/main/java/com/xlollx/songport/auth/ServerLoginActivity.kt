@@ -115,6 +115,8 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var qcJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val jellyfin = (provider as? JellyfinProvider)?.takeIf { it.supportsQuickConnect }
     val yandex = provider as? YandexMusicProvider
+    val configuredYandex = remember(yandex) { yandex?.configuredDeviceClient() }
+    var yandexAdvanced by rememberSaveable { mutableStateOf(false) }
     var yaClient by rememberSaveable { mutableStateOf("") }
     var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
     var yaCode by remember { mutableStateOf<String?>(null) }
@@ -174,6 +176,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 value = user, onValueChange = { user = it; error = null }, singleLine = true, enabled = !busy,
                 label = { Text(stringResource(R.string.login_user)) }, modifier = Modifier.fillMaxWidth(),
             )
+            if (yandex == null || yandexAdvanced) {
             if (form.needsSecret) OutlinedTextField(
                 value = secret, onValueChange = { secret = it; error = null }, singleLine = true, enabled = !busy,
                 label = { Text(if (byKey) stringResource(R.string.login_apikey) else stringResource(form.secretLabelRes)) },
@@ -206,7 +209,10 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 if (busy) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.login_checking)) }
                 else Text(stringResource(R.string.login_submit))
             }
+            }
             if (yandex != null) {
+                if (configuredYandex == null) Text(stringResource(R.string.yandex_client_missing), style = MaterialTheme.typography.bodySmall)
+                if (configuredYandex == null && yandexAdvanced) {
                 Text(stringResource(R.string.yandex_device_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = yaClient, onValueChange = { yaClient = it; error = null }, singleLine = true, enabled = !busy,
@@ -217,15 +223,19 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                     label = { Text("OAuth Client Secret") }, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
                 )
-                androidx.compose.material3.OutlinedButton(
-                    enabled = !busy && yaClient.isNotBlank() && yaSecret.isNotBlank(),
+                }
+                Button(
+                    enabled = !busy && (configuredYandex != null || yaClient.isNotBlank() && yaSecret.isNotBlank()),
                     onClick = {
                         busy = true; error = null
                         yaJob = scope.launch {
                             try {
-                                val device = yandex.startDeviceLogin(yaClient)
+                                val client = configuredYandex?.id ?: yaClient
+                                val clientSecret = configuredYandex?.secret ?: yaSecret
+                                val env = com.xlollx.songport.platform.AndroidEnv.of(ctx)
+                                val device = yandex.startDeviceLogin(client, env)
                                 yaCode = device.code
-                                yandex.finishDeviceLogin(com.xlollx.songport.platform.AndroidEnv.of(ctx), device, yaClient, yaSecret)
+                                yandex.finishDeviceLogin(env, device, client, clientSecret)
                                 yaCode = null
                                 yaSecret = ""
                                 onDone(ctx.getString(R.string.auth_done, provider.displayName))
@@ -238,6 +248,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.yandex_device_login)) }
+                androidx.compose.material3.TextButton(enabled = !busy, onClick = { yandexAdvanced = !yandexAdvanced }) { Text(stringResource(R.string.yandex_advanced_login)) }
             }
             if (jellyfin != null) {
                 androidx.compose.material3.OutlinedButton(
@@ -289,6 +300,10 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(YandexMusicProvider.DEVICE_URL)))
                         } catch (e: Exception) { error = e.userMessage(ctx) }
                     }) { Text(stringResource(R.string.yandex_device_open)) }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Yandex device code", code))
+                    }) { Text(stringResource(R.string.yandex_copy_code)) }
                     CircularProgressIndicator(Modifier.size(20.dp))
                 }
             },

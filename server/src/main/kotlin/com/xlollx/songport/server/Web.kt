@@ -804,6 +804,11 @@ $removals"""
             }
             p is CookieConnector -> body.append(cookieForm(p))
             p is CredentialsProvider -> {
+                val isYandexDesktop = p is com.xlollx.songport.providers.YandexMusicProvider && edition == Html.Edition.DESKTOP
+                if (isYandexDesktop && p is com.xlollx.songport.providers.YandexMusicProvider) {
+                    body.append(yandexDeviceForm(p))
+                    body.append("""<details><summary>${h(env.text("yandex_advanced_login"))}</summary>""")
+                }
                 val f = p.loginForm
                 body.append("""<form method="post" action="/connectors/${q(p.id)}/connect" class="card">""")
                 body.append("""<p class="muted">${h(env.text(f.hintName))}</p>""")
@@ -816,7 +821,7 @@ $removals"""
                 body.append("""<p><button>${h(env.text("login_submit"))}</button></p></form>""")
                 // Jellyfin without a password (single sign-on): a code approved from a device already signed in.
                 if (p is JellyfinProvider && p.supportsQuickConnect) body.append(quickConnectForm(p))
-                if (p is com.xlollx.songport.providers.YandexMusicProvider && edition == Html.Edition.DESKTOP) body.append(yandexDeviceForm(p))
+                if (isYandexDesktop) body.append("</details>")
                 // OpenSubsonic: an API key in place of the user and password.
                 if (f.offersApiKey) body.append(apiKeyForm(p))
             }

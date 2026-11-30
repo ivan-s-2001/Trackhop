@@ -98,6 +98,8 @@ class AndroidEnv private constructor(val context: Context) : Env {
         /** Build-time values the engine reads through [BuildDefaults]. */
         fun buildDefaults(): Map<String, String> = mapOf(
             "SPOTIFY_CLIENT_ID" to BuildConfig.SPOTIFY_CLIENT_ID,
+            "YANDEX_MUSIC_CLIENT_ID" to BuildConfig.YANDEX_MUSIC_CLIENT_ID,
+            "YANDEX_MUSIC_CLIENT_SECRET" to BuildConfig.YANDEX_MUSIC_CLIENT_SECRET,
             "TIDAL_CLIENT_ID" to BuildConfig.TIDAL_CLIENT_ID,
             "DEEZER_APP_ID" to BuildConfig.DEEZER_APP_ID,
             "DEEZER_REDIRECT_URL" to BuildConfig.DEEZER_REDIRECT_URL,

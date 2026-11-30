@@ -35,3 +35,7 @@ Android now offers a dedicated read-only batch preview for new Yandex-to-Spotify
 ## Recovery
 
 Desktop Migration > Restore from backup and Android Transfer > Restore list private local JSON migration backups. The destination library from a snapshot can be restored into a connected account of the same service (Spotify web or YTM). The preview reports additions and new copies; applying adds only missing library IDs, creates private copies of playlists, checks native identifiers and verifies results. No deletions or original historical timestamps are restored. Saved playlists become copies; covers and exact original ownership are not restored. A failed operation can leave partial additions or newly created copies: inspect before retrying. External JSON import is not implemented yet. Builds and real-account recovery remain unverified.
+
+## Device-code sign-in
+
+Like yamusic-rs, the normal flow uses a short user code on ya.ru/device and polls for authorization. Set YANDEX_MUSIC_CLIENT_ID and YANDEX_MUSIC_CLIENT_SECRET to your own authorized native-client credentials in the Desktop launch environment and before building the APK. The APK includes its configured client credentials, so do not supply a confidential server secret. No other application's credentials are reused. Without configuration, advanced manual token/client entry remains available. Music access must be accepted by Yandex; the flow requests music:content and music:read, not write. Not yet tested against live OAuth.

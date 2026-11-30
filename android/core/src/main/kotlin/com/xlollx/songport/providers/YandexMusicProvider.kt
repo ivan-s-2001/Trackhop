@@ -6,6 +6,7 @@ import com.xlollx.songport.model.ProviderException
 import com.xlollx.songport.model.Track
 import com.xlollx.songport.net.*
 import com.xlollx.songport.platform.Env
+import com.xlollx.songport.platform.BuildDefaults
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import java.time.OffsetDateTime
@@ -62,13 +63,25 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
             userName = account["displayName"].str ?: account["login"].str ?: uid))
     }
 
-    /** Device sign-in uses only client credentials supplied by the user, never an embedded third-party secret. */
+    /** Only a distributor's authorized native client, not credentials copied from another app. */
+    class DeviceClient(val id: String, val secret: String)
+    fun configuredDeviceClient(): DeviceClient? {
+        val client = BuildDefaults["YANDEX_MUSIC_CLIENT_ID"].trim()
+        val secret = BuildDefaults["YANDEX_MUSIC_CLIENT_SECRET"].trim()
+        return if (client.isNotBlank() && secret.isNotBlank()) DeviceClient(client, secret) else null
+    }
+    private fun deviceId(ctx: Env): String {
+        val kv = ctx.keyValues("yandex_device")
+        return kv["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString().also { kv["id"] = it }
+    }
+    /** Request only read permissions for migration. */
     data class DeviceCode(val code: String, val deviceCode: String, val expiresSeconds: Long, val intervalSeconds: Long)
 
-    suspend fun startDeviceLogin(clientId: String): DeviceCode {
+    suspend fun startDeviceLogin(clientId: String, ctx: Env? = null): DeviceCode {
         val response = Http.send("POST", "$OAUTH/device/code",
             body = Http.form(mapOf("client_id" to clientId.trim(),
-                "device_id" to UUID.randomUUID().toString(), "device_name" to "Trackhop")))
+                "device_id" to (ctx?.let { deviceId(it) } ?: UUID.randomUUID().toString()), "device_name" to "Trackhop",
+                "scope" to "music:content music:read")))
         if (!response.ok) throw ProviderException("Yandex OAuth: HTTP ${response.code}")
         val j = parseJson(response.body)
         return DeviceCode(required(j["user_code"].str, "user code"),

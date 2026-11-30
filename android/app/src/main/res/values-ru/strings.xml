@@ -4056,4 +4056,7 @@
     <string name="migration_phone_again">Повторите пароль</string>
     <string name="migration_phone_saved">Зашифрованный файл сохранён</string>
     <string name="migration_phone_failed">Не удалось сохранить авторизацию</string>
+    <string name="yandex_client_missing">В этой сборке не настроен OAuth-клиент с доступом к Яндекс Музыке. Укажите его в дополнительных настройках.</string>
+    <string name="yandex_advanced_login">Дополнительные способы входа</string>
+    <string name="yandex_copy_code">Скопировать код</string>
 </resources>

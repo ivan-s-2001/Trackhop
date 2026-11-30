@@ -14,6 +14,8 @@ def cfg = { String name, String dflt ->
 }
 
 def spotifyClientId = cfg('SPOTIFY_CLIENT_ID', '')
+def yandexClientId = cfg('YANDEX_MUSIC_CLIENT_ID', '')
+def yandexClientSecret = cfg('YANDEX_MUSIC_CLIENT_SECRET', '')
 def tidalClientId   = cfg('TIDAL_CLIENT_ID', '')
 def deezerAppId     = cfg('DEEZER_APP_ID', '')
 // Deezer accetta solo redirect https: una paginetta statica che rimanda a songport://callback
@@ -67,6 +69,8 @@ android {
         versionName "2.2.7"
 
         buildConfigField "String", "SPOTIFY_CLIENT_ID", "\"${spotifyClientId}\""
+        buildConfigField "String", "YANDEX_MUSIC_CLIENT_ID", groovy.json.JsonOutput.toJson(yandexClientId)
+        buildConfigField "String", "YANDEX_MUSIC_CLIENT_SECRET", groovy.json.JsonOutput.toJson(yandexClientSecret)
         buildConfigField "String", "TIDAL_CLIENT_ID", "\"${tidalClientId}\""
         buildConfigField "String", "DEEZER_APP_ID", "\"${deezerAppId}\""
         buildConfigField "String", "DEEZER_REDIRECT_URL", "\"${deezerRedirect}\""

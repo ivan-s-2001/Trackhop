@@ -35,9 +35,8 @@ internal class YandexDesktopSignIns {
 
 internal fun Web.yandexDeviceForm(p: YandexMusicProvider): String =
     """<form class="card" method="post" action="/connectors/${q(p.id)}/yandex-device"><h3>${h(env.text("yandex_device_login"))}</h3>
-<p class="muted">${h(env.text("yandex_device_hint"))}</p>
-<label>OAuth Client ID</label><input name="client" required autocomplete="off">
-<label>OAuth Client Secret</label><input name="secret" type="password" required autocomplete="new-password">
+<p>${h(env.text("yandex_device_code"))}</p>
+${if (p.configuredDeviceClient() != null) "" else """<p class="muted">${h(env.text("yandex_client_missing"))}</p><details><summary>${h(env.text("yandex_advanced_login"))}</summary><label>OAuth Client ID</label><input name="client" autocomplete="off"><label>OAuth Client Secret</label><input name="secret" type="password" autocomplete="new-password"></details>"""}
 <p><button>${h(env.text("yandex_device_login"))}</button></p></form>"""
 
 internal fun Web.yandexDevice(r: Web.Req, p: YandexMusicProvider, rest: List<String>) {
@@ -46,11 +45,12 @@ internal fun Web.yandexDevice(r: Web.Req, p: YandexMusicProvider, rest: List<Str
     val path = "$back/yandex-device"
     if (r.method == "POST" && rest.isEmpty()) {
         if (p.isConnected(env)) return redirect(r.ex, back)
-        val client = r.form["client"].orEmpty().trim()
-        val secret = r.form["secret"].orEmpty().trim()
+        val configured = p.configuredDeviceClient()
+        val client = configured?.id ?: r.form["client"].orEmpty().trim()
+        val secret = configured?.secret ?: r.form["secret"].orEmpty().trim()
         if (client.isBlank() || secret.isBlank() || client.length > 256 || secret.length > 512)
             return redirect(r.ex, "$back?err=${q("Enter Music-enabled OAuth client credentials.")}")
-        val code = runCatching { runBlocking { p.startDeviceLogin(client) } }
+        val code = runCatching { runBlocking { p.startDeviceLogin(client, env) } }
             .getOrElse { return redirect(r.ex, "$back?err=${q("Unable to request a Yandex device code.")}") }
         val pending = yandexSignIns.put(p.id, code, client, secret)
         return redirect(r.ex, "$path?t=${q(pending.ticket)}")
@@ -101,7 +101,7 @@ internal fun Web.yandexDevice(r: Web.Req, p: YandexMusicProvider, rest: List<Str
     val pending = yandexSignIns.get(p.id, ticket) ?: return redirect(r.ex, "$back?err=${q("Device code expired.")}")
     val body = """<div class="card" id="ya-device" data-poll="${h("$path/poll")}" data-token="${h(ticket)}">
 <p>${h(env.text("yandex_device_code"))}</p><p style="font-size:2.2em;font-weight:700"><code>${h(pending.code.code)}</code></p>
-<p><a class="button" href="${YandexMusicProvider.DEVICE_URL}">${h(env.text("yandex_device_open"))}</a></p>
+<p><a class="button" href="${YandexMusicProvider.DEVICE_URL}" target="_blank" rel="noopener">${h(env.text("yandex_device_open"))}</a></p>
 <p class="muted">Waiting for approval…</p><div class="actions">
 ${Html.postButton("$path/poll", "Check now", "secondary", fields = mapOf("t" to ticket))}
 ${Html.postButton("$path/cancel", "Cancel", "secondary", fields = mapOf("t" to ticket))}</div></div>

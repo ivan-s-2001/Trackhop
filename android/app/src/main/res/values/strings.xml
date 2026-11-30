@@ -3814,4 +3814,7 @@
     <string name="migration_phone_again">Repeat password</string>
     <string name="migration_phone_saved">Encrypted file saved</string>
     <string name="migration_phone_failed">Could not export sign-ins</string>
+    <string name="yandex_client_missing">This build has no authorized Yandex Music OAuth client. Configure one in advanced options.</string>
+    <string name="yandex_advanced_login">Advanced sign-in options</string>
+    <string name="yandex_copy_code">Copy code</string>
 </resources>
