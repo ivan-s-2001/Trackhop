@@ -208,6 +208,16 @@ class YtmServerProvider(override val slot: String = "") : CookieConnector {
     override val coverIsV2 = true
     override suspend fun setPlaylistCover(ctx: Env, playlistId: String, jpeg: ByteArray) { io(ctx) { it.setCover(playlistId, jpeg) } }
 
+    internal suspend fun canCleanupPlaylist(ctx: Env, playlistId: String): Boolean =
+        io(ctx) { it.isEditablePlaylist(playlistId) }
+
+    internal suspend fun cleanupOwnedPlaylist(ctx: Env, playlistId: String) {
+        io(ctx) {
+            if (!it.isEditablePlaylist(playlistId)) throw ProviderException("YouTube Music: playlist ownership could not be verified.")
+            it.deletePlaylist(playlistId)
+        }
+    }
+
     override suspend fun deletePlaylist(ctx: Env, playlistId: String) { io(ctx) { it.deletePlaylist(playlistId) } }
 
     override suspend fun addTracks(ctx: Env, playlistId: String, tracks: List<Track>) {

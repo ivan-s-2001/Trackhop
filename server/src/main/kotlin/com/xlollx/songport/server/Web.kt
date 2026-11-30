@@ -84,6 +84,7 @@ class Web(
     internal val quickConnects = QuickConnects()
     internal val yandexSignIns = YandexDesktopSignIns()
     internal val yandexPreviews = YandexBatchPreviews()
+    internal val yandexCleanupPreviews = YandexCleanupPreviews()
 
     /** The addresses a desktop install answers to; null (a server) answers to any. */
     @Volatile private var localHosts: Set<String>? = null
@@ -212,6 +213,7 @@ class Web(
             path == listOf("settings", "schedules") -> schedulesPage(r)
             path == listOf("tofix") -> toFixPage(r)
             path[0] == "playlists" -> playlists(r, path.drop(1))
+            path == listOf("yandex-migrate", "cleanup") -> yandexCleanup(r)
             path == listOf("yandex-migrate", "batch") -> yandexBatch(r)
             path == listOf("yandex-migrate") -> yandexMigration(r)
             path[0] == "syncs" -> syncs(r, path.drop(1))

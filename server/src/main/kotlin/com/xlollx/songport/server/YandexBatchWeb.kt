@@ -144,11 +144,12 @@ internal fun Web.yandexBatch(r: Web.Req) {
                 }
                 body.append("""<p>Added: ${report.added} · Removed: ${report.removed} · Not found: ${report.unmatched.size}</p><p><a href="/syncs/${q(e.job.id)}">See report</a></p></div>""")
                 if (!report.ok || report.partial || report.offline || report.unmatched.isNotEmpty() ||
-                    report.reviewTracks.isNotEmpty() || report.removed != e.remove.size) {
+                    report.reviewTracks.isNotEmpty() || report.notAdded.isNotEmpty() || report.heldBack > 0 || report.searchInterrupted || report.removed != e.remove.size) {
                     body.append("""<p class="err">Result differs from the reviewed plan. Remaining syncs not started; inspect the report and preview again.</p>""")
                     break
                 }
             }
+            body.append("""<p><a class="button secondary" href="/yandex-migrate/cleanup?src=${q(src)}&amp;dst=${q(dst)}">Review extra destination playlists</a></p>""")
             body.toString()
         } ?: return redirect(r.ex, "$back&err=${q("Migration already running.")}")
         return redirect(r.ex, "/tools/task/${q(task.id)}")
@@ -157,5 +158,6 @@ internal fun Web.yandexBatch(r: Web.Req) {
     body.append("""<form class="card" method="post" action="/yandex-migrate/batch"><input type="hidden" name="src" value="${h(src)}"><input type="hidden" name="dst" value="${h(dst)}"><input type="hidden" name="action" value="preview"><h3>Prepared syncs</h3>""")
     jobs.forEach { job -> body.append("""<label class="check"><input type="checkbox" name="job" value="${h(job.id)}"${if (runner.isRunning(job.id)) " disabled" else " checked"}> ${h(job.name)} · ${if (job.mirrorRemovals) "Mirror" else "Add only"}</label>""") }
     body.append("""<p><button>Preview all selected syncs</button> <a href="/yandex-migrate">Back</a></p></form>""")
+    body.append("""<p><a href="/yandex-migrate/cleanup?src=${q(src)}&amp;dst=${q(dst)}">Review extra destination playlists</a></p>""")
     send(r.ex, 200, page(title, body.toString()))
 }

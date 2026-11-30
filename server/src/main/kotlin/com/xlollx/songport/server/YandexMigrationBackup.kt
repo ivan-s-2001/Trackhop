@@ -31,6 +31,10 @@ internal object YandexMigrationBackup {
     suspend fun capture(env: Env, source: MusicProvider, destination: MusicProvider): File {
         val src = read(env, source)
         val dst = read(env, destination)
+        return write(env, src, dst)
+    }
+
+    internal fun write(env: Env, src: Library, dst: Library): File {
         val snapshot = Snapshot(createdAt = System.currentTimeMillis(), source = src, destination = dst)
         val file = File(File(env.dataDir, "migration-backups"), "migration-${snapshot.createdAt}-${UUID.randomUUID()}.json")
         writePrivate(file, json.encodeToString(snapshot))
