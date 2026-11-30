@@ -806,8 +806,9 @@ $removals"""
             p is CredentialsProvider -> {
                 val isYandexDesktop = p is com.xlollx.songport.providers.YandexMusicProvider && edition == Html.Edition.DESKTOP
                 if (isYandexDesktop && p is com.xlollx.songport.providers.YandexMusicProvider) {
-                    body.append(yandexDeviceForm(p))
+                    body.append(yandexBrowserForm(p))
                     body.append("""<details><summary>${h(env.text("yandex_advanced_login"))}</summary>""")
+                    body.append(yandexDeviceForm(p))
                 }
                 val f = p.loginForm
                 body.append("""<form method="post" action="/connectors/${q(p.id)}/connect" class="card">""")

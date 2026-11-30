@@ -162,7 +162,7 @@ fun main(args: Array<String>) {
     app.started(warnNoPassword = false)
     // Its own window where the package carries SWT and the system has a web engine; else the browser.
     if (DesktopApp.swtAvailable && !GraphicsEnvironment.isHeadless()) {
-        val w = runCatching { DesktopWindow(config.baseUrl) }.onFailure { Log.add("desktop", "no window: ${it.message}") }.getOrNull()
+        val w = runCatching { DesktopWindow(config.baseUrl, app.env) }.onFailure { Log.add("desktop", "no window: ${it.message}") }.getOrNull()
         if (w != null) {
             window = w
             val hasTray = w.installTray()

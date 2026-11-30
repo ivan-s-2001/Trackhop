@@ -4061,4 +4061,11 @@
     <string name="yandex_copy_code">Скопировать код</string>
     <string name="yandex_remember_client">Запомнить клиент на этом устройстве</string>
     <string name="yandex_forget_client">Удалить сохранённый OAuth-клиент</string>
+    <string name="yandex_browser_login">Войти через Яндекс</string>
+    <string name="yandex_browser_hint">Войдите на странице Яндекса. Код устройства не нужен.</string>
+    <string name="yandex_browser_manual">Ручной вход через браузер</string>
+    <string name="yandex_browser_open">Открыть Яндекс в браузере</string>
+    <string name="yandex_browser_result">Адрес возврата или действующий токен Музыки</string>
+    <string name="yandex_browser_private">Адрес содержит доступ к аккаунту. Вставляйте его только в Trackhop и никому не отправляйте.</string>
+    <string name="yandex_browser_failed">Не удалось войти через браузер. Повторите попытку или используйте дополнительные настройки.</string>
 </resources>

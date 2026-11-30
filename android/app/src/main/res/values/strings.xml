@@ -3819,4 +3819,11 @@
     <string name="yandex_copy_code">Copy code</string>
     <string name="yandex_remember_client">Remember client on this device</string>
     <string name="yandex_forget_client">Forget saved OAuth client</string>
+    <string name="yandex_browser_login">Sign in with Yandex</string>
+    <string name="yandex_browser_hint">Sign in on the Yandex page. No device code is needed.</string>
+    <string name="yandex_browser_manual">Manual browser sign-in</string>
+    <string name="yandex_browser_open">Open Yandex in browser</string>
+    <string name="yandex_browser_result">Return URL or existing Music token</string>
+    <string name="yandex_browser_private">The result contains account access. Paste it only into Trackhop; do not share it.</string>
+    <string name="yandex_browser_failed">Browser sign-in failed. Try again or use advanced options.</string>
 </resources>

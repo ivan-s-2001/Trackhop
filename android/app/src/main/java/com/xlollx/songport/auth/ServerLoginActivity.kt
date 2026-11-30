@@ -119,6 +119,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var configuredYandex by remember(yandex, yandexEnv) { mutableStateOf(yandex?.configuredDeviceClient(yandexEnv)) }
     var rememberYandexClient by rememberSaveable { mutableStateOf(true) }
     var yandexAdvanced by rememberSaveable { mutableStateOf(false) }
+    var yandexBrowser by remember { mutableStateOf(false) }
     var yaClient by rememberSaveable { mutableStateOf("") }
     var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
     var yaCode by remember { mutableStateOf<String?>(null) }
@@ -179,6 +180,11 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 value = user, onValueChange = { user = it; error = null }, singleLine = true, enabled = !busy,
                 label = { Text(stringResource(R.string.login_user)) }, modifier = Modifier.fillMaxWidth(),
             )
+            if (yandex != null) {
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { yandexBrowser = true; error = null }) { Text(stringResource(R.string.yandex_browser_login)) }
+                Text(stringResource(R.string.yandex_browser_hint), style = MaterialTheme.typography.bodySmall)
+                if (!yandexAdvanced) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
             if (yandex == null || yandexAdvanced) {
             if (form.needsSecret) OutlinedTextField(
                 value = secret, onValueChange = { secret = it; error = null }, singleLine = true, enabled = !busy,
@@ -214,7 +220,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
             }
             }
             if (yandex != null) {
-                if (configuredYandex == null) Text(stringResource(R.string.yandex_client_missing), style = MaterialTheme.typography.bodySmall)
+                if (yandexAdvanced && configuredYandex == null) Text(stringResource(R.string.yandex_client_missing), style = MaterialTheme.typography.bodySmall)
                 if (configuredYandex == null && yandexAdvanced) {
                 Text(stringResource(R.string.yandex_device_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
@@ -238,7 +244,7 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                         yaClient = ""; yaSecret = ""
                     }) { Text(stringResource(R.string.yandex_forget_client)) }
                 }
-                Button(
+                if (yandexAdvanced) Button(
                     enabled = !busy && (configuredYandex != null || yaClient.isNotBlank() && yaSecret.isNotBlank()),
                     onClick = {
                         busy = true; error = null
@@ -299,6 +305,20 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 Text(stringResource(R.string.login_qc_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    if (yandexBrowser && yandex != null) {
+        YandexBrowserDialog(onClose = { yandexBrowser = false }, onToken = { token ->
+            yandexBrowser = false
+            busy = true
+            scope.launch {
+                try {
+                    yandex.login(yandexEnv, "", "", token)
+                    onDone(ctx.getString(R.string.auth_done, provider.displayName))
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { error = e.userMessage(ctx); yandexAdvanced = true }
+                finally { busy = false }
+            }
+        }, onFailure = { yandexBrowser = false; yandexAdvanced = true; error = ctx.getString(R.string.yandex_browser_failed) })
     }
     yaCode?.let { code ->
         FitDialog(

@@ -52,8 +52,9 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
     }
 
     override suspend fun login(ctx: Env, url: String, user: String, secret: String) {
-        val token = secret.trim()
-        if (token.isEmpty()) throw ProviderException("Yandex Music: OAuth token required")
+        val token = try { YandexBrowserAuth.token(secret) } catch (e: IllegalArgumentException) {
+            throw ProviderException(e.message ?: "Invalid Yandex sign-in result.")
+        }
         val account = call(token, "/account/status")["account"]
         val uid = account["uid"].str?.takeIf { it.matches(Regex("[0-9]+")) }
             ?: throw ProviderException("Yandex Music: missing account UID")
