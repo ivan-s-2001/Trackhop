@@ -209,6 +209,7 @@ class Web(
             path == listOf("settings", "schedules") -> schedulesPage(r)
             path == listOf("tofix") -> toFixPage(r)
             path[0] == "playlists" -> playlists(r, path.drop(1))
+            path == listOf("yandex-migrate") -> yandexMigration(r)
             path[0] == "syncs" -> syncs(r, path.drop(1))
             // Multi syncs: one source, several targets (MultiWeb.kt).
             path[0] == "multi" -> multiPages(r, path.drop(1))
@@ -331,7 +332,7 @@ class Web(
         }
         val side = homeSide()
         body.append("""<div class="dash${if (side.isEmpty()) " no-side" else if (HomeSide.place(env) == HomeSide.RIGHT) " side-right" else ""}"><div class="dash-main">""")
-        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
+        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (Providers.connectors().any { it.serviceId == com.xlollx.songport.providers.YandexMusicProvider.SERVICE && it.isConnected(env) }) """<a class="button secondary" href="/yandex-migrate">Yandex migration</a>""" else ""} ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
         if (jobs.isEmpty()) body.append("""<p class="muted">No syncs yet.</p>""")
         // Many syncs reaching one service at once (issue #56): said once, until the group changes.
         body.append(crowdCard())
