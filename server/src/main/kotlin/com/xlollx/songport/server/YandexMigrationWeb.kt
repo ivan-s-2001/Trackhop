@@ -71,8 +71,10 @@ internal fun Web.yandexMigration(r: Web.Req) {
                 schedule = Schedule.MANUAL, mirrorRemovals = mirror, keepOrder = true)
         }
         jobs.forEach { env.store.upsertJob(it) }
-        return redirect(r.ex, "/?ok=${q("Prepared ${jobs.size} manual syncs. Preview each before running. Existing routes were skipped.")}")
+        env.store.flush()
+        return redirect(r.ex, "/yandex-migrate/batch?src=${q(src.id)}&dst=${q(dst.id)}&ok=${q("Prepared ${jobs.size} manual syncs. Existing routes were skipped.")}")
     }
+    body.append("""<p><a class="button secondary" href="/yandex-migrate/batch?src=${q(src.id)}&amp;dst=${q(dst.id)}">Review prepared migration</a></p>""")
     body.append("""<div class="card"><h3>1. Back up both libraries</h3><p>Read every available library section and playlist, including saved playlists where the service lists them. Backups contain metadata, not audio or account credentials.</p>${Html.postButton("/yandex-migrate", "Create local JSON backup", fields = mapOf("src" to src.id, "dst" to dst.id, "action" to "backup"))}<p class="muted">Saved under ${h(java.io.File(env.dataDir, "migration-backups").absolutePath)}.</p></div>""")
     body.append("""<form method="post" class="card" action="/yandex-migrate"><h3>2. Prepare migration</h3><input type="hidden" name="src" value="${h(src.id)}"><input type="hidden" name="dst" value="${h(dst.id)}"><p>Select the library sections and playlists. New playlists are created when the sync runs. Existing playlists are only used if explicitly selected.</p>""")
     for (pl in sourceLists) {

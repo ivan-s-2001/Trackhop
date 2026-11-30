@@ -83,6 +83,7 @@ class Web(
     /** Jellyfin Quick Connect codes waiting for their approval (AccountsWeb.kt). */
     internal val quickConnects = QuickConnects()
     internal val yandexSignIns = YandexDesktopSignIns()
+    internal val yandexPreviews = YandexBatchPreviews()
 
     /** The addresses a desktop install answers to; null (a server) answers to any. */
     @Volatile private var localHosts: Set<String>? = null
@@ -211,6 +212,7 @@ class Web(
             path == listOf("settings", "schedules") -> schedulesPage(r)
             path == listOf("tofix") -> toFixPage(r)
             path[0] == "playlists" -> playlists(r, path.drop(1))
+            path == listOf("yandex-migrate", "batch") -> yandexBatch(r)
             path == listOf("yandex-migrate") -> yandexMigration(r)
             path[0] == "syncs" -> syncs(r, path.drop(1))
             // Multi syncs: one source, several targets (MultiWeb.kt).
