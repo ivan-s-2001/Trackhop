@@ -23,3 +23,9 @@ Desktop device sign-in keeps client credentials only in a short-lived in-memory 
 ## Desktop playlist cleanup
 
 After all library sections have been successfully mirrored, open **Review extra destination playlists**. The cleanup checks reports and fresh matching plans, protects all playlists referenced by any sync, and lists only eligible unmapped playlists. Select the exact playlists and type DELETE. Approval expires in 15 minutes. Both libraries must still match the review; a fresh local JSON backup is written before any removal. Each removal is verified before the next one starts. Spotify removes selected regular playlist IDs from its library. YouTube Music deletes only playlists with a positively detected editable header; saved playlists without verified ownership remain untouched. Empty or unsupported source sections and incomplete reads can block cleanup. This conservative workflow has not been compiled or tested on a real account. JSON restore and dislikes are not implemented.
+
+## Both platforms
+
+Desktop has a dedicated Migration navigation tab, account status cards, stage indicator, searchable library selection and explicit add/replace choice. Android Transfer now has a search box, selection count and defaults to preparing rather than immediately running Yandex jobs. Android uses the shared provider and engine; the desktop batch review, backup and cleanup wizard are not yet ported to Android.
+
+Build Desktop with `scripts/build-desktop-windows.ps1`. Build the full Android debug APK on Windows with `scripts/build-android-windows.ps1` (Android SDK 36 and JDK required; optional `-Install` for one connected device). Neither build script updates an existing checkout; pull the branch explicitly. Both builds remain unverified here.
