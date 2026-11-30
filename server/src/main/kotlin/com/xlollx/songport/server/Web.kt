@@ -777,6 +777,8 @@ $removals"""
 
     private fun connectorPage(r: Req, p: MusicProvider) {
         val body = StringBuilder(notice(r))
+        val migrationService = edition == Html.Edition.DESKTOP && p.serviceId in setOf(com.xlollx.songport.providers.YandexMusicProvider.SERVICE, SpotifyWebServerProvider.SERVICE, YtmServerProvider.SERVICE)
+        if (migrationService) body.append("""<p><a class="button secondary" href="/yandex-migrate">Return to migration</a></p>""")
         if (p is CookieConnector) body.append(if (p is YtmServerProvider) ytmNote() else webPlayerNote(p))
         // The app's note for File points to its own screens ("Save as file", Tools): here the list below says it.
         else if (p !is LocalFilesProvider) {
@@ -959,10 +961,11 @@ $help</div>"""
     /** The pasted cookies: a Cookie header, cookies.txt or a JSON export, and optionally the browser's user agent. */
     private fun cookieForm(p: CookieConnector): String =
         """<form method="post" action="/connectors/${q(p.id)}/connect" class="card">
+<p><a class="button secondary" href="https://${h(p.cookieSite)}" target="_blank" rel="noopener">Open ${h(p.displayName)}</a></p>
 <label>${h(p.pasteLabel)}</label>
 <textarea name="cookies" rows="6" required autocomplete="off" spellcheck="false" placeholder="${h(p.cookieExample)}  (the Cookie header, cookies.txt or a JSON export)"></textarea>
-<label>Your browser's user agent (optional)</label>
-<input type="text" name="userAgent" autocomplete="off" placeholder="Mozilla/5.0 … Chrome/… Safari/537.36">
+<details><summary>Advanced options</summary><label>Your browser's user agent (optional)</label>
+<input type="text" name="userAgent" autocomplete="off" placeholder="Mozilla/5.0 … Chrome/… Safari/537.36"></details>
 <p class="muted">Stored only in this server's data folder, readable by its owner only, and never written to the log.</p>
 <p><button>Connect</button></p></form>"""
 

@@ -17,8 +17,9 @@ internal fun Web.migrationAccounts(): String {
         Triple(YtmServerProvider.SERVICE, "YouTube Music", "#ff3030")
     )
     return services.joinToString("", """<div class="migration-accounts">""", "</div>") { (id, name, color) ->
-        val connected = Providers.connectors().filter { it.serviceId == id && it.isConnected(env) }
+        val accounts = Providers.connectors().filter { it.serviceId == id }
+        val connected = accounts.filter { it.isConnected(env) }
         val status = if (connected.isEmpty()) "Not connected" else connected.joinToString(", ") { it.accountName(env) ?: it.label(env) }
-        """<div class="migration-account"><h3><span class="service-mark" style="background:$color"></span>${h(name)}</h3><p class="${if (connected.isEmpty()) "muted" else "ok"}">${h(status)}</p><a class="button secondary" href="/connectors">${if (connected.isEmpty()) "Connect" else "Manage"}</a></div>"""
+        """<div class="migration-account"><h3><span class="service-mark" style="background:$color"></span>${h(name)}</h3><p class="${if (connected.isEmpty()) "muted" else "ok"}">${h(status)}</p>${if (accounts.isNotEmpty()) """<a class="button secondary" href="/connectors/${q((connected.firstOrNull() ?: accounts.first()).id)}">${if (connected.isEmpty()) "Connect" else "Manage"}</a>""" else if (Providers.byId(id) != null) Html.postButton("/connectors/add", "Connect", "secondary", fields = mapOf("service" to id)) else "Unavailable"}</div>"""
     }
 }
