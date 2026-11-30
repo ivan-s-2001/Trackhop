@@ -7,11 +7,29 @@ import com.xlollx.songport.providers.YandexMusicProvider
 import com.xlollx.songport.server.Html.h
 import com.xlollx.songport.sync.SyncEngine
 import java.util.UUID
+import java.security.MessageDigest
+import com.xlollx.songport.data.Tokens
+
+/** Some web routes (YouTube Music) leave userId blank; include the channel and session identity.
+ * Never render or persist this digest. A renewed or changed session requires a fresh review.
+ */
+internal fun migrationSessionIdentity(t: Tokens?): String? {
+    if (t == null) return null
+    val digest = MessageDigest.getInstance("SHA-256")
+    fun part(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
+        digest.update(bytes)
+    }
+    part(t.userId); part(t.userName); part(t.accessToken)
+    t.extra.toSortedMap().forEach { (k, v) -> part(k); part(v) }
+    return java.util.Base64.getEncoder().encodeToString(digest.digest())
+}
 
 /** Preview approvals are one-time and local to the desktop session. They never contain credentials. */
 internal class YandexBatchPreviews {
     data class Entry(val job: SyncJob, val remove: Set<String>, val blocked: Boolean)
-    data class Review(val source: String, val destination: String, val sourceUid: String, val destinationUid: String,
+    data class Review(val source: String, val destination: String, val sourceIdentity: String, val destinationIdentity: String,
                       val entries: List<Entry>, val created: Long = System.currentTimeMillis())
     private var ticket: Pair<String, Review>? = null
     @Synchronized fun put(review: Review): String = UUID.randomUUID().toString().also { ticket = it to review }
@@ -53,8 +71,8 @@ internal fun Web.yandexBatch(r: Web.Req) {
         val chosen = jobs.filter { it.id in selected }
         if (chosen.isEmpty() || chosen.size != selected.size || chosen.any { runner.isRunning(it.id) })
             return redirect(r.ex, "$back&err=${q("Select prepared, idle syncs.")}")
-        val sourceUid = env.tokens.get(src)?.userId.orEmpty()
-        val destinationUid = env.tokens.get(dst)?.userId.orEmpty()
+        val sourceIdentity = migrationSessionIdentity(env.tokens.get(src)) ?: return redirect(r.ex, "$back&err=${q("Source disconnected.")}")
+        val destinationIdentity = migrationSessionIdentity(env.tokens.get(dst)) ?: return redirect(r.ex, "$back&err=${q("Destination disconnected.")}")
         val task = Tasks.startOnce("Yandex migration preview", back, { env.log("migration", it) }, env.owner, env.marks) { t ->
             val entries = ArrayList<YandexBatchPreviews.Entry>()
             val body = StringBuilder()
@@ -84,9 +102,9 @@ internal fun Web.yandexBatch(r: Web.Req) {
                     body.append("""<p><a href="/syncs/${q(job.id)}">Open individual sync</a></p></div>""")
                 }
             }
-            if (entries.none { it.blocked } && env.tokens.get(src)?.userId.orEmpty() == sourceUid &&
-                env.tokens.get(dst)?.userId.orEmpty() == destinationUid) {
-                val ticket = yandexPreviews.put(YandexBatchPreviews.Review(src, dst, sourceUid, destinationUid, entries))
+            if (entries.none { it.blocked } && migrationSessionIdentity(env.tokens.get(src)) == sourceIdentity &&
+                migrationSessionIdentity(env.tokens.get(dst)) == destinationIdentity) {
+                val ticket = yandexPreviews.put(YandexBatchPreviews.Review(src, dst, sourceIdentity, destinationIdentity, entries))
                 val count = entries.sumOf { it.remove.size }
                 body.append("""<form method="post" class="card" action="/yandex-migrate/batch"><input type="hidden" name="src" value="${h(src)}"><input type="hidden" name="dst" value="${h(dst)}"><input type="hidden" name="action" value="apply"><input type="hidden" name="ticket" value="${h(ticket)}">
 <label class="check"><input type="checkbox" name="confirm" required> Run ${entries.size} reviewed syncs and approve only the ${count} listed removal IDs. A changed plan can stop the operation.</label>
@@ -101,8 +119,8 @@ internal fun Web.yandexBatch(r: Web.Req) {
         val review = yandexPreviews.take(args["ticket"].orEmpty())
             ?: return redirect(r.ex, "$back&err=${q("Preview expired or already used.")}")
         if (review.source != src || review.destination != dst || review.entries.any { it.blocked } ||
-            review.sourceUid != env.tokens.get(src)?.userId.orEmpty() ||
-            review.destinationUid != env.tokens.get(dst)?.userId.orEmpty() ||
+            review.sourceIdentity != migrationSessionIdentity(env.tokens.get(src)) ||
+            review.destinationIdentity != migrationSessionIdentity(env.tokens.get(dst)) ||
             review.entries.any { e -> jobs.none { it == e.job } || runner.isRunning(e.job.id) })
             return redirect(r.ex, "$back&err=${q("Accounts or jobs changed. Preview again.")}")
         val task = Tasks.startOnce("Yandex migration run", back, { env.log("migration", it) }, env.owner, env.marks) { t ->
@@ -112,13 +130,13 @@ internal fun Web.yandexBatch(r: Web.Req) {
             val backup = YandexMigrationBackup.capture(env, source, target)
             val body = StringBuilder("""<div class="card"><p>Backup: ${h(backup.name)}</p></div>""")
             for ((index, e) in review.entries.withIndex()) {
-                if (review.sourceUid != env.tokens.get(src)?.userId.orEmpty() ||
-                    review.destinationUid != env.tokens.get(dst)?.userId.orEmpty()) {
+                if (review.sourceIdentity != migrationSessionIdentity(env.tokens.get(src)) ||
+                    review.destinationIdentity != migrationSessionIdentity(env.tokens.get(dst))) {
                     body.append("""<p class="err">Account changed. Remaining syncs not started.</p>""")
                     break
                 }
                 t.progress = "${index + 1}/${review.entries.size}: ${e.job.name}"
-                val report = runner.runYandexReviewed(e.job, e.remove)
+                val report = runner.runYandexReviewed(e.job, e.remove, review.sourceIdentity, review.destinationIdentity)
                 body.append("""<div class="card"><h3>${h(e.job.name)}</h3>""")
                 if (report == null) {
                     body.append("""<p class="err">Not run. Remaining syncs stopped.</p></div>""")

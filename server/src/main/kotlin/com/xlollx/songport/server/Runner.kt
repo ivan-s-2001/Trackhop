@@ -123,9 +123,11 @@ class Runner(private val env: ServerEnv, private val edition: Html.Edition = Htm
     /** Run one reviewed migration job in the same queue and with the same locks as ordinary syncs.
      * Never approve a newly computed removal set: only the exact IDs shown in the desktop preview.
      */
-    internal suspend fun runYandexReviewed(job: SyncJob, approved: Set<String>): com.xlollx.songport.model.SyncReport? = slots.withPermit {
+    internal suspend fun runYandexReviewed(job: SyncJob, approved: Set<String>, sourceIdentity: String, destinationIdentity: String): com.xlollx.songport.model.SyncReport? = slots.withPermit {
         val claimed = synchronized(this) {
             if (isRunning(job.id) || env.store.job(job.id) != job ||
+                migrationSessionIdentity(env.tokens.get(job.source.provider)) != sourceIdentity ||
+                migrationSessionIdentity(env.tokens.get(job.target.provider)) != destinationIdentity ||
                 com.xlollx.songport.providers.Providers.byId(job.source.provider)?.serviceId !=
                 com.xlollx.songport.providers.YandexMusicProvider.SERVICE) false
             else {
@@ -135,14 +137,16 @@ class Runner(private val env: ServerEnv, private val edition: Html.Edition = Htm
             }
         }
         if (!claimed) return@withPermit null
+        var handedToRun = false
         try {
             env.marks.begin(RunMarks.SYNC, job.id, job.name, "/yandex-migrate/batch")
             env.store.takeRemovalConfirmation(job.id)
             if (approved.isNotEmpty()) env.store.confirmRemovals(job.id, approved)
+            handedToRun = true
             run(job, scheduled = false)
         } finally {
-            // run() clears the approval before it frees this job. Also handle failure before run().
-            if (isRunning(job.id)) {
+            // run() clears approval before freeing the job; never touch a later run here.
+            if (!handedToRun) {
                 env.store.takeRemovalConfirmation(job.id)
                 env.marks.end(RunMarks.SYNC, job.id)
                 SyncState.finish(job.id)
