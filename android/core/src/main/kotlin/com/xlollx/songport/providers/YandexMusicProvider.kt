@@ -1,0 +1,165 @@
+package com.xlollx.songport.providers
+
+import com.xlollx.songport.data.Tokens
+import com.xlollx.songport.model.Playlist
+import com.xlollx.songport.model.ProviderException
+import com.xlollx.songport.model.Track
+import com.xlollx.songport.net.*
+import com.xlollx.songport.platform.Env
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import java.time.OffsetDateTime
+
+/** Read-only source using the unofficial Yandex Music API. Never writes to Yandex. */
+class YandexMusicProvider(override val slot: String = "") : CredentialsProvider() {
+    override val serviceId = SERVICE
+    override val displayName = "Yandex Music"
+    override val brandColor = 0xFFFFCC00
+    override val noteName = "provider_note_yandex"
+    override val alpha = true
+    override val canWrite = false
+    override val canCreatePlaylists = false
+    override val canRemoveTracks = false
+    override val supportsLikedSongs = true
+    override val supportsAlbums = true
+    override val supportsArtists = true
+    override val authDomain = "music.yandex.ru"
+    override val loginForm = LoginForm(
+        needsUrl = false, needsUser = false, needsSecret = true,
+        secretLabelName = "login_yandex_token", hintName = "login_hint_yandex",
+    )
+
+    override fun supportsLibrary(playlistId: String?, asTarget: Boolean): Boolean =
+        !asTarget && super.supportsLibrary(playlistId, false)
+
+    override fun libraryEntries(ctx: Env, asTarget: Boolean): List<Playlist> =
+        if (asTarget) emptyList() else super.libraryEntries(ctx, false)
+
+    private suspend fun call(token: String, path: String, ids: List<String>? = null): JsonElement {
+        val resp = Http.send(if (ids == null) "GET" else "POST", BASE + path,
+            headers = mapOf("Authorization" to "OAuth $token", "Accept" to "application/json"),
+            body = ids?.let { Http.form(mapOf("track-ids" to it.joinToString(","))) },
+            retryServerErrors = true)
+        if (!resp.ok) throw ProviderException("$displayName: HTTP ${resp.code}")
+        val envelope = parseJson(resp.body)
+        if (!envelope["error"].isNullish) throw ProviderException("$displayName: API error")
+        return envelope["result"]?.takeUnless { it.isNullish }
+            ?: throw ProviderException("$displayName: missing result")
+    }
+
+    override suspend fun login(ctx: Env, url: String, user: String, secret: String) {
+        val token = secret.trim()
+        if (token.isEmpty()) throw ProviderException("Yandex Music: OAuth token required")
+        val account = call(token, "/account/status")["account"]
+        val uid = account["uid"].str?.takeIf { it.matches(Regex("[0-9]+")) }
+            ?: throw ProviderException("Yandex Music: missing account UID")
+        save(ctx, Tokens(accessToken = token, userId = uid,
+            userName = account["displayName"].str ?: account["login"].str ?: uid))
+    }
+
+    private suspend fun read(ctx: Env, path: String, ids: List<String>? = null): JsonElement =
+        call(creds(ctx).accessToken, path, ids)
+
+    private fun userPath(ctx: Env) = "/users/" + Http.enc(creds(ctx).userId)
+
+    override suspend fun playlists(ctx: Env): List<Playlist> {
+        val uid = creds(ctx).userId
+        val own = requireArray(read(ctx, userPath(ctx) + "/playlists/list")).map { playlist(it, uid, uid) }
+        val saved = requireArray(read(ctx, userPath(ctx) + "/likes/playlists")).map {
+            playlist(it["playlist"] ?: it, null, uid)
+        }
+        return (own + saved).distinctBy { it.id }
+    }
+
+    override suspend fun tracks(ctx: Env, playlistId: String): List<Track> {
+        val path = userPath(ctx)
+        return when (playlistId) {
+            MusicProvider.LIKED_ID -> {
+                val entries = requireArray(read(ctx, "$path/likes/tracks?if-modified-since-revision=0")["library"]["tracks"])
+                resolve(ctx, entries)
+            }
+            MusicProvider.ALBUMS_ID -> requireArray(read(ctx, "$path/likes/albums?rich=true")).map { entity(it, "album") }
+            MusicProvider.ARTISTS_ID -> requireArray(read(ctx, "$path/likes/artists?with-timestamps=true")).map { entity(it, "artist") }
+            else -> {
+                val parts = playlistId.split(':')
+                if (parts.size != 2 || parts.any { !it.matches(Regex("[0-9]+")) }) throw ProviderException("Yandex Music: invalid playlist ID")
+                val p = read(ctx, "/users/${parts[0]}/playlists/${parts[1]}")
+                val entries = requireArray(p["tracks"])
+                val count = p["trackCount"].int
+                if (count != null && count != entries.size) throw ProviderException("Yandex Music: incomplete playlist")
+                resolve(ctx, entries)
+            }
+        }
+    }
+
+    // Preserve source ordering and duplicate playlist entries, regardless of batch response order.
+    private suspend fun resolve(ctx: Env, entries: List<JsonElement>): List<Track> {
+        val out = ArrayList<Track>()
+        for (batch in entries.chunked(100)) {
+            val missing = batch.filter { it["track"]["title"].str.isNullOrBlank() }
+            val ids = missing.map { reference(it) }.distinct()
+            val found = if (ids.isEmpty()) emptyMap() else requireArray(read(ctx, "/tracks", ids))
+                .associateBy { required(it["id"].str, "track ID") }
+            for (entry in batch) {
+                val inline = entry["track"]
+                val t = if (!inline["title"].str.isNullOrBlank()) inline else found[reference(entry).substringBefore(':')]
+                out += song(t ?: throw ProviderException("Yandex Music: incomplete track metadata"), entry["timestamp"].str)
+            }
+        }
+        return out
+    }
+
+    override suspend fun search(ctx: Env, track: Track): List<Track> = unsupported(ctx)
+    override suspend fun createPlaylist(ctx: Env, name: String, description: String): Playlist = unsupported(ctx)
+    override suspend fun addTracks(ctx: Env, playlistId: String, tracks: List<Track>): Unit = unsupported(ctx)
+    override suspend fun removeTracks(ctx: Env, playlistId: String, tracks: List<Track>): Unit = unsupported(ctx)
+
+    companion object {
+        const val SERVICE = "yandex_music"
+        private const val BASE = "https://api.music.yandex.net"
+        internal fun requireArray(value: JsonElement?): List<JsonElement> =
+            value as? JsonArray ?: throw ProviderException("Yandex Music: incomplete or unexpected library response")
+        private fun required(value: String?, field: String): String =
+            value?.takeIf { it.isNotBlank() } ?: throw ProviderException("Yandex Music: missing $field")
+        internal fun date(value: String?): Long =
+            value?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
+        private fun names(value: JsonElement?) = value.arr.mapNotNull { it["name"].str }
+        internal fun reference(entry: JsonElement): String {
+            val track = entry["track"]
+            val id = required(entry["id"].str ?: track["id"].str, "track ID")
+            val album = entry["albumId"].str ?: track["albums"][0]["id"].str
+            return if (album.isNullOrBlank()) id else "$id:$album"
+        }
+        internal fun song(t: JsonElement, timestamp: String?): Track {
+            val album = t["albums"][0]
+            val title = required(t["title"].str, "track title")
+            val version = t["version"].str?.takeIf { it.isNotBlank() }
+            return Track(
+                id = required(t["id"].str, "track ID"),
+                title = if (version == null || title.contains(version, ignoreCase = true)) title else "$title ($version)",
+                artists = names(t["artists"]), album = album["title"].str.orEmpty(),
+                durationMs = t["durationMs"].long ?: 0L, isrc = t["isrc"].str,
+                explicit = t["explicit"].bool, available = t["available"].bool,
+                year = album["year"].int ?: 0, addedAt = date(timestamp),
+            )
+        }
+        internal fun entity(entry: JsonElement, type: String): Track {
+            val value = entry[type] ?: entry
+            return Track(id = required(value["id"].str, "$type ID"),
+                title = required(value[if (type == "artist") "name" else "title"].str, "$type title"),
+                artists = if (type == "artist") emptyList() else names(value["artists"]),
+                kind = if (type == "artist") Track.KIND_ARTIST else Track.KIND_ALBUM,
+                year = value["year"].int ?: 0, addedAt = date(entry["timestamp"].str))
+        }
+        internal fun playlist(p: JsonElement, fallbackOwner: String?, currentUid: String): Playlist {
+            val owner = required(p["owner"]["uid"].str ?: p["uid"].str ?: fallbackOwner, "playlist owner")
+            val kind = required(p["kind"].str, "playlist kind")
+            val cover = p["cover"]["uri"].str?.replace("%%", "400x400")
+            val image = cover?.let { if (it.startsWith("https://")) it else if (it.startsWith("//")) "https:$it" else "https://$it" }
+            return Playlist(id = "$owner:$kind", name = required(p["title"].str, "playlist name"),
+                trackCount = p["trackCount"].int ?: -1, ownedByMe = owner == currentUid,
+                description = p["description"].str.orEmpty(), imageUrl = image,
+                isPublic = when (p["visibility"].str) { "public" -> true; "private" -> false; else -> null })
+        }
+    }
+}

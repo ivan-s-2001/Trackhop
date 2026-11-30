@@ -3763,4 +3763,7 @@
     </string-array>
     <string name="setup_long_way_show">The long way (7 steps, as before)</string>
     <string name="setup_long_way_hide">Hide the long way</string>
+    <string name="provider_note_yandex">Read your Yandex Music library using an OAuth token. Experimental, read-only.</string>
+    <string name="login_yandex_token">Yandex Music OAuth token</string>
+    <string name="login_hint_yandex">Enter your own Yandex Music OAuth token. Do not enter your password.</string>
 </resources>
