@@ -414,6 +414,8 @@ data class SyncPlan(
     val sourceOrder: List<String> = emptyList(),
     /** How many tracks the target listed: the scale a removal count is read against. */
     val targetCount: Int = 0,
+    /** Full target listing used by the Yandex migration safety check. */
+    val yandexTargetSnapshot: List<Track>? = null,
     /** A preview plan whose removals a normal run would hold back: they need the user's confirmation. */
     val removalsNeedConfirmation: Boolean = false,
     /** Removals held back by the safety cap in this (non-preview) plan. */
