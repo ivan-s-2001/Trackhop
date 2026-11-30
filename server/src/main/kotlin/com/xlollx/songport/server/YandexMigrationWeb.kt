@@ -19,9 +19,9 @@ internal fun Web.yandexMigration(r: Web.Req) {
             it.serviceId in setOf(SpotifyWebServerProvider.SERVICE, YtmServerProvider.SERVICE)
     }
     val title = "Music migration"
-    val body = StringBuilder(notice(r)).append(migrationSteps(if (r.query["src"] != null && r.query["dst"] != null) 2 else 1)).append(migrationAccounts())
+    val body = StringBuilder(notice(r)).append(migrationSteps(if (r.query["src"] != null && r.query["dst"] != null) 2 else 1)).append(migrationAccounts()).append("""<p><a class="button secondary" href="/yandex-migrate/restore">Restore from backup</a></p>""")
     if (sources.isEmpty() || targets.isEmpty()) {
-        return send(r.ex, 200, page(title, """<div class="card">Connect Yandex Music and a Spotify or YouTube Music web account first. <a href="/connectors">Services</a></div>"""))
+        return send(r.ex, 200, page(title, """<div class="card">Connect Yandex Music and a Spotify or YouTube Music web account first. <a href="/connectors">Services</a> · <a href="/yandex-migrate/restore">Restore backup</a></div>"""))
     }
     val args = if (r.method == "POST") r.form else r.query
     val src = sources.firstOrNull { it.id == args["src"] } ?: sources.first()
