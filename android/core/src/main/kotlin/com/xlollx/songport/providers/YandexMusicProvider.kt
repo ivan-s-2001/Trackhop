@@ -75,22 +75,30 @@ class YandexMusicProvider(override val slot: String = "") : CredentialsProvider(
             (j["interval"].long ?: 5L).coerceIn(5L, 60L))
     }
 
+    // A single poll also serves the desktop, which holds no HTTP request open while the user signs in.
+    class DevicePoll(val token: String? = null, val slowDown: Boolean = false)
+    suspend fun pollDeviceLogin(device: DeviceCode, clientId: String, clientSecret: String): DevicePoll {
+        val response = Http.send("POST", "$OAUTH/token", body = Http.form(mapOf(
+            "grant_type" to "device_code", "code" to device.deviceCode,
+            "client_id" to clientId.trim(), "client_secret" to clientSecret.trim())))
+        val j = parseJson(response.body)
+        return when {
+            response.ok -> DevicePoll(required(j["access_token"].str, "OAuth token"))
+            j["error"].str == "authorization_pending" -> DevicePoll()
+            j["error"].str == "slow_down" -> DevicePoll(slowDown = true)
+            else -> throw ProviderException("Yandex OAuth: sign-in failed (HTTP ${response.code})")
+        }
+    }
+
     suspend fun finishDeviceLogin(ctx: Env, device: DeviceCode, clientId: String, clientSecret: String) {
         val token = withTimeoutOrNull(device.expiresSeconds * 1000L) {
             var interval = device.intervalSeconds
             var access: String? = null
             while (access == null) {
                 delay(interval * 1000L)
-                val response = Http.send("POST", "$OAUTH/token", body = Http.form(mapOf(
-                    "grant_type" to "device_code", "code" to device.deviceCode,
-                    "client_id" to clientId.trim(), "client_secret" to clientSecret.trim())))
-                val j = parseJson(response.body)
-                when {
-                    response.ok -> access = required(j["access_token"].str, "OAuth token")
-                    j["error"].str == "authorization_pending" -> Unit
-                    j["error"].str == "slow_down" -> interval = (interval + 5L).coerceAtMost(120L)
-                    else -> throw ProviderException("Yandex OAuth: ${j["error"].str ?: "HTTP ${response.code}"}")
-                }
+                val result = pollDeviceLogin(device, clientId, clientSecret)
+                access = result.token
+                if (result.slowDown) interval = (interval + 5L).coerceAtMost(120L)
             }
             access
         } ?: throw ProviderException("Yandex OAuth: device code expired")

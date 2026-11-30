@@ -1,0 +1,114 @@
+package com.xlollx.songport.server
+
+import com.xlollx.songport.providers.YandexMusicProvider
+import com.xlollx.songport.server.Html.h
+import kotlinx.coroutines.runBlocking
+import java.util.UUID
+
+/** One short-lived, in-memory device authorization per connector, scoped to this Web instance. */
+internal class YandexDesktopSignIns {
+    class Pending(
+        val ticket: String, val provider: String, val code: YandexMusicProvider.DeviceCode,
+        val clientId: String, val clientSecret: String, val until: Long, var nextPoll: Long,
+        var interval: Long,
+    )
+    private val pending = HashMap<String, Pending>()
+    @Synchronized fun expire() {
+        val now = System.nanoTime()
+        pending.entries.removeIf { it.value.until <= now }
+    }
+    @Synchronized fun cancel(provider: String) { pending.remove(provider) }
+    @Synchronized fun put(provider: String, code: YandexMusicProvider.DeviceCode, client: String, secret: String): Pending {
+        expire()
+        val now = System.nanoTime()
+        return Pending(UUID.randomUUID().toString(), provider, code, client, secret,
+            now + code.expiresSeconds * 1_000_000_000L, now + code.intervalSeconds * 1_000_000_000L,
+            code.intervalSeconds).also { pending[provider] = it }
+    }
+    @Synchronized fun get(provider: String, ticket: String): Pending? {
+        expire()
+        return pending[provider]?.takeIf { it.ticket == ticket }
+    }
+    // Serialize poll, save and cancel so cancelling cannot race with a successful token save.
+    @Synchronized fun <T> locked(block: () -> T): T = block()
+}
+
+internal fun Web.yandexDeviceForm(p: YandexMusicProvider): String =
+    """<form class="card" method="post" action="/connectors/${q(p.id)}/yandex-device"><h3>${h(env.text("yandex_device_login"))}</h3>
+<p class="muted">${h(env.text("yandex_device_hint"))}</p>
+<label>OAuth Client ID</label><input name="client" required autocomplete="off">
+<label>OAuth Client Secret</label><input name="secret" type="password" required autocomplete="new-password">
+<p><button>${h(env.text("yandex_device_login"))}</button></p></form>"""
+
+internal fun Web.yandexDevice(r: Web.Req, p: YandexMusicProvider, rest: List<String>) {
+    if (edition != Html.Edition.DESKTOP) return send(r.ex, 404, errorPage(404))
+    val back = "/connectors/${q(p.id)}"
+    val path = "$back/yandex-device"
+    if (r.method == "POST" && rest.isEmpty()) {
+        if (p.isConnected(env)) return redirect(r.ex, back)
+        val client = r.form["client"].orEmpty().trim()
+        val secret = r.form["secret"].orEmpty().trim()
+        if (client.isBlank() || secret.isBlank() || client.length > 256 || secret.length > 512)
+            return redirect(r.ex, "$back?err=${q("Enter Music-enabled OAuth client credentials.")}")
+        val code = runCatching { runBlocking { p.startDeviceLogin(client) } }
+            .getOrElse { return redirect(r.ex, "$back?err=${q("Unable to request a Yandex device code.")}") }
+        val pending = yandexSignIns.put(p.id, code, client, secret)
+        return redirect(r.ex, "$path?t=${q(pending.ticket)}")
+    }
+    val ticket = if (r.method == "POST") r.form["t"].orEmpty() else r.query["t"].orEmpty()
+    if (r.method == "POST" && rest == listOf("cancel")) {
+        yandexSignIns.locked { if (yandexSignIns.get(p.id, ticket) != null) yandexSignIns.cancel(p.id) }
+        return redirect(r.ex, back)
+    }
+    if (r.method == "POST" && rest == listOf("poll")) {
+        val outcome = yandexSignIns.locked {
+            val pending = yandexSignIns.get(p.id, ticket) ?: return@locked "expired"
+            if (p.isConnected(env)) { yandexSignIns.cancel(p.id); return@locked "done" }
+            val now = System.nanoTime()
+            if (now < pending.nextPoll) return@locked "waiting"
+            pending.nextPoll = now + pending.interval * 1_000_000_000L
+            try {
+                val result = runBlocking { p.pollDeviceLogin(pending.code, pending.clientId, pending.clientSecret) }
+                if (result.slowDown) {
+                    pending.interval = (pending.interval + 5L).coerceAtMost(120L)
+                    pending.nextPoll = System.nanoTime() + pending.interval * 1_000_000_000L
+                }
+                val token = result.token ?: return@locked "waiting"
+                if (System.nanoTime() >= pending.until) { yandexSignIns.cancel(p.id); return@locked "expired" }
+                runBlocking { p.login(env, "", "", token) }
+                yandexSignIns.cancel(p.id)
+                "done"
+            } catch (_: Exception) {
+                yandexSignIns.cancel(p.id)
+                "failed"
+            }
+        }
+        val next = when (outcome) {
+            "done" -> "$back?ok=${q("Connected.")}"
+            "waiting" -> "$path?t=${q(ticket)}"
+            else -> "$back?err=${q("Yandex authorization expired or failed. Check Music access and try again.")}"
+        }
+        if (r.ex.requestHeaders.getFirst("Accept").orEmpty().contains("application/json")) {
+            val json = kotlinx.serialization.json.buildJsonObject {
+                put("state", kotlinx.serialization.json.JsonPrimitive(outcome))
+                put("next", kotlinx.serialization.json.JsonPrimitive(next))
+            }
+            return send(r.ex, 200, json.toString(), "application/json")
+        }
+        return redirect(r.ex, next)
+    }
+    if (r.method != "GET" || rest.isNotEmpty()) return send(r.ex, 405, page("Not allowed", "<p>Back</p>"))
+    val pending = yandexSignIns.get(p.id, ticket) ?: return redirect(r.ex, "$back?err=${q("Device code expired.")}")
+    val body = """<div class="card" id="ya-device" data-poll="${h("$path/poll")}" data-token="${h(ticket)}">
+<p>${h(env.text("yandex_device_code"))}</p><p style="font-size:2.2em;font-weight:700"><code>${h(pending.code.code)}</code></p>
+<p><a class="button" href="${YandexMusicProvider.DEVICE_URL}">${h(env.text("yandex_device_open"))}</a></p>
+<p class="muted">Waiting for approval…</p><div class="actions">
+${Html.postButton("$path/poll", "Check now", "secondary", fields = mapOf("t" to ticket))}
+${Html.postButton("$path/cancel", "Cancel", "secondary", fields = mapOf("t" to ticket))}</div></div>
+<script>(function(){var e=document.getElementById('ya-device');if(!e||!window.fetch)return;
+var u=e.getAttribute('data-poll'),t=e.getAttribute('data-token');
+function ask(){fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:'t='+encodeURIComponent(t)})
+.then(function(r){return r.json()}).then(function(j){if(j.state==='waiting')setTimeout(ask,5000);else location.href=j.next})
+.catch(function(){setTimeout(ask,10000)})}setTimeout(ask,5000)})();</script>"""
+    send(r.ex, 200, page(env.text("yandex_device_login"), body))
+}

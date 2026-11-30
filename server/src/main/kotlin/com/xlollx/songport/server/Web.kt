@@ -82,6 +82,7 @@ class Web(
 ) {
     /** Jellyfin Quick Connect codes waiting for their approval (AccountsWeb.kt). */
     internal val quickConnects = QuickConnects()
+    internal val yandexSignIns = YandexDesktopSignIns()
 
     /** The addresses a desktop install answers to; null (a server) answers to any. */
     @Volatile private var localHosts: Set<String>? = null
@@ -142,6 +143,7 @@ class Web(
     private fun handle(ex: HttpExchange) {
         // An encrypted set-up waiting for its password or its confirmation does not outlive its minutes (ConfigWeb.kt).
         Pending.expire()
+        yandexSignIns.expire()
         val path = ex.requestURI.path.trim('/').split('/').filter { it.isNotEmpty() }.map { decode(it) }
         // Health checks (Docker, a reverse proxy) need no password.
         localHosts?.let { hosts ->
@@ -609,6 +611,7 @@ $removals"""
         val back = "/connectors/${q(provider.id)}"
         // The Quick Connect code's page only shows what was asked for: the POST that asked changed things.
         if (rest.drop(1) == listOf("quickconnect") && r.method == "GET") return quickConnectPage(r, provider)
+        if (rest.getOrNull(1) == "yandex-device" && provider is com.xlollx.songport.providers.YandexMusicProvider) return yandexDevice(r, provider, rest.drop(2))
         // Every action changes something: POST only, so a link or an image on another site can't.
         if (rest.size > 1 && r.method != "POST") return send(r.ex, 405, page("Not allowed", "<p><a href=\"$back\">Back</a></p>"))
         if (rest.size == 3 && rest[1] == "quickconnect" && rest[2] == "poll") return quickConnectPoll(r, provider)
@@ -655,7 +658,7 @@ $removals"""
                     ?: return redirect(r.ex, "$back?err=${q("This service can't sign in from the server.")}")
                 redirect(r.ex, url)
             }
-            "disconnect" -> { provider.disconnect(env); redirect(r.ex, "$back?ok=${q("Disconnected.")}") }
+            "disconnect" -> { yandexSignIns.cancel(provider.id); provider.disconnect(env); redirect(r.ex, "$back?ok=${q("Disconnected.")}") }
             // Every saved match to this service (#95: its library imported anew, the ids changed).
             "forget-matches" -> {
                 val n = com.xlollx.songport.sync.SavedMatches.forgetAllTo(store, com.xlollx.songport.data.FileStore.family(provider.id))
@@ -804,6 +807,7 @@ $removals"""
                 body.append("""<p><button>${h(env.text("login_submit"))}</button></p></form>""")
                 // Jellyfin without a password (single sign-on): a code approved from a device already signed in.
                 if (p is JellyfinProvider && p.supportsQuickConnect) body.append(quickConnectForm(p))
+                if (p is com.xlollx.songport.providers.YandexMusicProvider && edition == Html.Edition.DESKTOP) body.append(yandexDeviceForm(p))
                 // OpenSubsonic: an API key in place of the user and password.
                 if (f.offersApiKey) body.append(apiKeyForm(p))
             }
