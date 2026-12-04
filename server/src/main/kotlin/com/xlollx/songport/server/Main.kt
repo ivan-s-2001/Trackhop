@@ -23,6 +23,7 @@ import com.xlollx.songport.providers.SpotifyProvider
 import com.xlollx.songport.providers.SubsonicProvider
 import com.xlollx.songport.providers.TidalProvider
 import com.xlollx.songport.providers.YouTubeProvider
+import com.xlollx.songport.providers.YandexMusicProvider
 import java.io.File
 
 /**
@@ -55,6 +56,7 @@ private fun installServerConnectorsOnly(officialOnly: Boolean) = Providers.insta
         Factory(YouTubeProvider.SERVICE) { YouTubeProvider(it) },
         Factory(YtmServerProvider.SERVICE) { YtmServerProvider(it) }.takeUnless { officialOnly },
         Factory(TidalProvider.SERVICE) { TidalProvider(it) },
+        Factory(YandexMusicProvider.SERVICE) { YandexMusicProvider(it) }.takeUnless { officialOnly },
         Factory(DeezerProvider.SERVICE) { DeezerProvider(it) },
         Factory(DeezerWebServerProvider.SERVICE) { DeezerWebServerProvider(it) }.takeUnless { officialOnly },
         Factory(LiveOneWebServerProvider.SERVICE) { LiveOneWebServerProvider(it) }.takeUnless { officialOnly },
@@ -113,7 +115,7 @@ class Config(
 
     /** Keys given to the container instead of being typed in the page (same names as the app's build). */
     val buildDefaults: Map<String, String> = buildMap {
-        for (k in listOf("SPOTIFY_CLIENT_ID", "TIDAL_CLIENT_ID", "DEEZER_APP_ID", "GOOGLE_CLIENT_ID", "LASTFM_API_KEY", "LASTFM_SHARED_SECRET", "TICKETMASTER_API_KEY", "SETLISTFM_API_KEY")) {
+        for (k in listOf("YANDEX_MUSIC_CLIENT_ID", "YANDEX_MUSIC_CLIENT_SECRET", "SPOTIFY_CLIENT_ID", "TIDAL_CLIENT_ID", "DEEZER_APP_ID", "GOOGLE_CLIENT_ID", "LASTFM_API_KEY", "LASTFM_SHARED_SECRET", "TICKETMASTER_API_KEY", "SETLISTFM_API_KEY")) {
             env[k]?.takeIf { it.isNotBlank() }?.let { put(k, it.trim()) }
         }
         put("DEEZER_REDIRECT_URL", env["DEEZER_REDIRECT_URL"]?.takeIf { it.isNotBlank() } ?: "$baseUrl/callback")

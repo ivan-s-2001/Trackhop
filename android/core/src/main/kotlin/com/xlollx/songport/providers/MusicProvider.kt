@@ -581,6 +581,7 @@ object Providers {
         Factory(AppleMusicProvider.SERVICE) { AppleMusicProvider(it) },
         Factory(YouTubeProvider.SERVICE) { YouTubeProvider(it) },
         Factory(TidalProvider.SERVICE) { TidalProvider(it) },
+        Factory(YandexMusicProvider.SERVICE) { YandexMusicProvider(it) },
         Factory(DeezerProvider.SERVICE) { DeezerProvider(it) },
         Factory(SubsonicProvider.SERVICE) { SubsonicProvider(it) },
         Factory(KoelProvider.SERVICE) { KoelProvider(it) },

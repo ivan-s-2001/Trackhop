@@ -113,8 +113,9 @@ object Html {
     class Account(val name: String, val admin: Boolean)
 
     /** The header's links: the pages, then (several people) the users' page for the admin and one's own account. */
-    private fun nav(path: String, account: Account?): String {
+    private fun nav(path: String, account: Account?, edition: Edition): String {
         val links = NAV + listOfNotNull(
+            ("/yandex-migrate" to "Migration").takeIf { edition == Edition.DESKTOP },
             ("/users" to "Users").takeIf { account?.admin == true },
             account?.let { "/account" to "👤 ${h(it.name)}" },
         )
@@ -145,7 +146,7 @@ ${refreshSeconds?.let { """<noscript><meta http-equiv="refresh" content="$it"></
 ${if (edition == Edition.DESKTOP) DESKTOP_LINKS else Pwa.HEAD}
 </head><body>
 <header class="top"><a class="brand" href="/"><span class="tile">$MARK</span>Trackhop${if (edition.stage.isNotEmpty()) """ <span class="${edition.stage}">${edition.stage}</span>""" else ""}</a>
-${if (showNav) "<nav>${nav(path, account)}</nav>" else ""}${supportMenu()}</header>
+${if (showNav) "<nav>${nav(path, account, edition)}</nav>" else ""}${supportMenu()}</header>
 $banner${if (edition.stage.isEmpty()) "" else """<p class="alpha-note">${if (edition.stage == "beta") "<strong>Beta.</strong> ${h(edition.product)} works for everyday use but is still young: things can change between releases." else "<strong>Alpha.</strong> ${h(edition.product)} is an early test version: things can break or change between releases."} Keep a copy of the data folder and <a href="https://trackhop.org/guide/reporting-a-problem">report what goes wrong</a>.</p>"""}
 <main${if (wide) " class=\"wide\"" else ""}>
 ${backTo(path)?.let { """<a class="back" href="${h(it)}">‹ Back</a>""" } ?: ""}
@@ -301,6 +302,20 @@ svg.activity .bar{fill:var(--accent)}
 svg.activity .col:hover .bar{fill:var(--link);filter:brightness(1.15)}
 svg.activity .axis{stroke:var(--line);stroke-width:1}
 svg.activity .tick{fill:var(--ink-3);font-size:10px}
+.migration-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.migration-steps span{display:flex;gap:8px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;color:var(--ink-3);font-size:13px}
+.migration-steps .active{background:var(--accent-2);color:var(--accent-2-ink);border-color:transparent;font-weight:700}
+.migration-steps b{display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:50%;background:var(--surface-2);color:var(--ink)}
+.migration-accounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.migration-account{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.migration-account h3{margin:0 0 6px}.migration-account p{margin:6px 0 12px}
+.migration-account .service-mark{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px}
+.migration-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.7fr);align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+.migration-row[hidden]{display:none}.migration-row label{margin:0;overflow-wrap:anywhere}.migration-row select{margin:0}
+.migration-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.migration-options label{border:1px solid var(--line);padding:12px;border-radius:12px;margin:0;cursor:pointer}
+.migration-footer{position:sticky;bottom:0;background:var(--surface);padding:12px 0;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:650px){.migration-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.migration-row,.migration-options{grid-template-columns:1fr}}
 @media (max-width:560px){h1{font-size:22px}.top{padding:10px 12px}.top>.support{position:absolute;top:14px;right:12px}}
 """
 }

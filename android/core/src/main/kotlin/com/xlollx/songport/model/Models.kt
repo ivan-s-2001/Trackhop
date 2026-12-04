@@ -448,6 +448,8 @@ data class SyncPlan(
     val unlistedToRepair: Int = 0,
     /** Each track to add (by its id) with the source track it was found for: searched again when the target does not show it after adding (#95). */
     val addSources: Map<String, Track> = emptyMap(),
+    /** Full target listing used by the Yandex migration safety check. */
+    val yandexTargetSnapshot: List<Track>? = null,
 )
 
 /**

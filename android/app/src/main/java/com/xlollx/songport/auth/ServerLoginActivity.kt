@@ -73,6 +73,12 @@ class ServerLoginActivity : ComponentActivity() {
     }
 
     private fun finishWith(message: String) {
+        if (intent.getBooleanExtra(EXTRA_RETURN_TO_CALLER, false)) {
+            com.xlollx.songport.ui.Connections.invalidate()
+            if (message.isNotBlank()) AuthEvents.post(message)
+            finish()
+            return
+        }
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -84,7 +90,10 @@ class ServerLoginActivity : ComponentActivity() {
         finish()
     }
 
-    companion object { const val EXTRA_PROVIDER = "provider" }
+    companion object {
+        const val EXTRA_PROVIDER = "provider"
+        const val EXTRA_RETURN_TO_CALLER = "return_to_caller"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,6 +114,17 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
     var qcCode by remember { mutableStateOf<String?>(null) }
     var qcJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val jellyfin = (provider as? JellyfinProvider)?.takeIf { it.supportsQuickConnect }
+    val yandex = provider as? YandexMusicProvider
+    val yandexEnv = remember(ctx) { com.xlollx.songport.platform.AndroidEnv.of(ctx) }
+    var configuredYandex by remember(yandex, yandexEnv) { mutableStateOf(yandex?.configuredDeviceClient(yandexEnv)) }
+    var rememberYandexClient by rememberSaveable { mutableStateOf(true) }
+    var yandexAdvanced by rememberSaveable { mutableStateOf(false) }
+    var yandexBrowser by remember { mutableStateOf(false) }
+    var yaClient by rememberSaveable { mutableStateOf("") }
+    var yaSecret by com.xlollx.songport.ui.rememberUnsavedSecret("yandex-client:" + provider.id) { "" }
+    var yaCode by remember { mutableStateOf<String?>(null) }
+    var yaVerificationUrl by remember { mutableStateOf(YandexMusicProvider.DEVICE_URL) }
+    var yaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // Last.fm with the password needs a key and its shared secret: asked here when the build has none.
     val lastfm = provider.serviceId == LastFmProvider.SERVICE
     val keyMissing = remember { lastfm && !com.xlollx.songport.ui.LastFmKey.complete(ctx) }
@@ -160,6 +180,12 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 value = user, onValueChange = { user = it; error = null }, singleLine = true, enabled = !busy,
                 label = { Text(stringResource(R.string.login_user)) }, modifier = Modifier.fillMaxWidth(),
             )
+            if (yandex != null) {
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { yandexBrowser = true; error = null }) { Text(stringResource(R.string.yandex_browser_login)) }
+                Text(stringResource(R.string.yandex_browser_hint), style = MaterialTheme.typography.bodySmall)
+                if (!yandexAdvanced) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            if (yandex == null || yandexAdvanced) {
             if (form.needsSecret) OutlinedTextField(
                 value = secret, onValueChange = { secret = it; error = null }, singleLine = true, enabled = !busy,
                 label = { Text(if (byKey) stringResource(R.string.login_apikey) else stringResource(form.secretLabelRes)) },
@@ -191,6 +217,59 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
             ) {
                 if (busy) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.login_checking)) }
                 else Text(stringResource(R.string.login_submit))
+            }
+            }
+            if (yandex != null) {
+                if (yandexAdvanced && configuredYandex == null) Text(stringResource(R.string.yandex_client_missing), style = MaterialTheme.typography.bodySmall)
+                if (configuredYandex == null && yandexAdvanced) {
+                Text(stringResource(R.string.yandex_device_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = yaClient, onValueChange = { yaClient = it; error = null }, singleLine = true, enabled = !busy,
+                    label = { Text("OAuth Client ID") }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = yaSecret, onValueChange = { yaSecret = it; error = null }, singleLine = true, enabled = !busy,
+                    label = { Text("OAuth Client Secret") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = rememberYandexClient, onCheckedChange = { rememberYandexClient = it }, enabled = !busy)
+                    Text(stringResource(R.string.yandex_remember_client), style = MaterialTheme.typography.bodySmall)
+                }
+                }
+                if (yandexAdvanced && yandex.localDeviceClient(yandexEnv) != null) {
+                    androidx.compose.material3.TextButton(enabled = !busy, onClick = {
+                        yandex.forgetDeviceClient(yandexEnv)
+                        configuredYandex = yandex.configuredDeviceClient(yandexEnv)
+                        yaClient = ""; yaSecret = ""
+                    }) { Text(stringResource(R.string.yandex_forget_client)) }
+                }
+                if (yandexAdvanced) Button(
+                    enabled = !busy && (configuredYandex != null || yaClient.isNotBlank() && yaSecret.isNotBlank()),
+                    onClick = {
+                        busy = true; error = null
+                        yaJob = scope.launch {
+                            try {
+                                val client = configuredYandex?.id ?: yaClient
+                                val clientSecret = configuredYandex?.secret ?: yaSecret
+                                val env = com.xlollx.songport.platform.AndroidEnv.of(ctx)
+                                val device = yandex.startDeviceLogin(client, env)
+                                yaVerificationUrl = device.verificationUrl
+                                yaCode = device.code
+                                yandex.finishDeviceLogin(env, device, client, clientSecret, configuredYandex == null && rememberYandexClient)
+                                yaCode = null
+                                yaSecret = ""
+                                onDone(ctx.getString(R.string.auth_done, provider.displayName))
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = e.userMessage(ctx)
+                            } finally { yaCode = null; busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.yandex_device_login)) }
+                androidx.compose.material3.TextButton(enabled = !busy, onClick = { yandexAdvanced = !yandexAdvanced }) { Text(stringResource(R.string.yandex_advanced_login)) }
             }
             if (jellyfin != null) {
                 androidx.compose.material3.OutlinedButton(
@@ -226,6 +305,50 @@ private fun LoginForm(provider: CredentialsProvider, onDone: (String) -> Unit) {
                 Text(stringResource(R.string.login_qc_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    if (yandexBrowser && yandex != null) {
+        YandexBrowserDialog(onClose = { yandexBrowser = false }, onToken = { token ->
+            yandexBrowser = false
+            busy = true
+            scope.launch {
+                try {
+                    yandex.login(yandexEnv, "", "", token)
+                    onDone(ctx.getString(R.string.auth_done, provider.displayName))
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { error = e.userMessage(ctx); yandexAdvanced = true }
+                finally { busy = false }
+            }
+        }, onFailure = { yandexBrowser = false; yandexAdvanced = true; error = ctx.getString(R.string.yandex_browser_failed) })
+    }
+    yaCode?.let { code ->
+        FitDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.yandex_device_login)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.yandex_device_code))
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(code, style = MaterialTheme.typography.displaySmall)
+                    }
+                    androidx.compose.material3.TextButton(onClick = {
+                        try {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(yaVerificationUrl)))
+                        } catch (e: Exception) { error = e.userMessage(ctx) }
+                    }) { Text(stringResource(R.string.yandex_device_open)) }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Yandex device code", code))
+                    }) { Text(stringResource(R.string.yandex_copy_code)) }
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { yaJob?.cancel(); yaCode = null; busy = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
     qcCode?.let { code ->
         FitDialog(

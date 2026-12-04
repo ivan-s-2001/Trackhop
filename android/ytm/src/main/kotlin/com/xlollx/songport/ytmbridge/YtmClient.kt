@@ -704,6 +704,12 @@ class YtmClient(private val host: YtmHost) {
         checkStatus(resp)
     }
 
+    /** A positive edit-header signal is required for desktop migration cleanup. */
+    fun isEditablePlaylist(playlistId: String): Boolean {
+        val response = call("browse", mapOf("browseId" to browseIdOf(playlistId)))
+        return response.findFirst("musicEditablePlaylistDetailHeaderRenderer") != null
+    }
+
     fun deletePlaylist(playlistId: String) {
         call("playlist/delete", mapOf("playlistId" to playlistId.removePrefix("VL")))
     }

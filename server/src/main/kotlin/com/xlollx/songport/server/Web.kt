@@ -82,6 +82,10 @@ class Web(
 ) {
     /** Jellyfin Quick Connect codes waiting for their approval (AccountsWeb.kt). */
     internal val quickConnects = QuickConnects()
+    internal val yandexSignIns = YandexDesktopSignIns()
+    internal val yandexPreviews = YandexBatchPreviews()
+    internal val yandexCleanupPreviews = YandexCleanupPreviews()
+    internal val migrationRestoreReview = MigrationRestoreReview()
 
     /** The addresses a desktop install answers to; null (a server) answers to any. */
     @Volatile private var localHosts: Set<String>? = null
@@ -142,6 +146,7 @@ class Web(
     private fun handle(ex: HttpExchange) {
         // An encrypted set-up waiting for its password or its confirmation does not outlive its minutes (ConfigWeb.kt).
         Pending.expire()
+        yandexSignIns.expire()
         val path = ex.requestURI.path.trim('/').split('/').filter { it.isNotEmpty() }.map { decode(it) }
         // Health checks (Docker, a reverse proxy) need no password.
         localHosts?.let { hosts ->
@@ -209,6 +214,11 @@ class Web(
             path == listOf("settings", "schedules") -> schedulesPage(r)
             path == listOf("tofix") -> toFixPage(r)
             path[0] == "playlists" -> playlists(r, path.drop(1))
+            path == listOf("yandex-migrate", "phone") -> migrationPhone(r)
+            path == listOf("yandex-migrate", "restore") -> migrationRestore(r)
+            path == listOf("yandex-migrate", "cleanup") -> yandexCleanup(r)
+            path == listOf("yandex-migrate", "batch") -> yandexBatch(r)
+            path == listOf("yandex-migrate") -> yandexMigration(r)
             path[0] == "syncs" -> syncs(r, path.drop(1))
             // Multi syncs: one source, several targets (MultiWeb.kt).
             path[0] == "multi" -> multiPages(r, path.drop(1))
@@ -331,7 +341,7 @@ class Web(
         }
         val side = homeSide()
         body.append("""<div class="dash${if (side.isEmpty()) " no-side" else if (HomeSide.place(env) == HomeSide.RIGHT) " side-right" else ""}"><div class="dash-main">""")
-        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
+        body.append("""<p class="actions"><a class="button" href="/syncs/new">New sync</a> ${if (edition == Html.Edition.DESKTOP && Providers.connectors().any { it.serviceId == com.xlollx.songport.providers.YandexMusicProvider.SERVICE && it.isConnected(env) }) """<a class="button secondary" href="/yandex-migrate">Yandex migration</a>""" else ""} ${if (env.may(Permissions.RADIO)) """<a class="button secondary" href="/syncs/radio">$RADIO_ICON New radio sync</a> """ else ""}<a class="button secondary" href="/syncs/shazam">$SHAZAM_ICON New Shazam sync</a></p>""")
         if (jobs.isEmpty()) body.append("""<p class="muted">No syncs yet.</p>""")
         // Many syncs reaching one service at once (issue #56): said once, until the group changes.
         body.append(crowdCard())
@@ -608,6 +618,7 @@ $removals"""
         val back = "/connectors/${q(provider.id)}"
         // The Quick Connect code's page only shows what was asked for: the POST that asked changed things.
         if (rest.drop(1) == listOf("quickconnect") && r.method == "GET") return quickConnectPage(r, provider)
+        if (rest.getOrNull(1) == "yandex-device" && provider is com.xlollx.songport.providers.YandexMusicProvider) return yandexDevice(r, provider, rest.drop(2))
         // Every action changes something: POST only, so a link or an image on another site can't.
         if (rest.size > 1 && r.method != "POST") return send(r.ex, 405, page("Not allowed", "<p><a href=\"$back\">Back</a></p>"))
         if (rest.size == 3 && rest[1] == "quickconnect" && rest[2] == "poll") return quickConnectPoll(r, provider)
@@ -654,7 +665,7 @@ $removals"""
                     ?: return redirect(r.ex, "$back?err=${q("This service can't sign in from the server.")}")
                 redirect(r.ex, url)
             }
-            "disconnect" -> { provider.disconnect(env); redirect(r.ex, "$back?ok=${q("Disconnected.")}") }
+            "disconnect" -> { yandexSignIns.cancel(provider.id); provider.disconnect(env); redirect(r.ex, "$back?ok=${q("Disconnected.")}") }
             // Every saved match to this service (#95: its library imported anew, the ids changed).
             "forget-matches" -> {
                 val n = com.xlollx.songport.sync.SavedMatches.forgetAllTo(store, com.xlollx.songport.data.FileStore.family(provider.id))
@@ -767,6 +778,8 @@ $removals"""
 
     private fun connectorPage(r: Req, p: MusicProvider) {
         val body = StringBuilder(notice(r))
+        val migrationService = edition == Html.Edition.DESKTOP && p.serviceId in setOf(com.xlollx.songport.providers.YandexMusicProvider.SERVICE, SpotifyWebServerProvider.SERVICE, YtmServerProvider.SERVICE)
+        if (migrationService) body.append("""<p><a class="button secondary" href="/yandex-migrate">Return to migration</a></p>""")
         if (p is CookieConnector) body.append(if (p is YtmServerProvider) ytmNote() else webPlayerNote(p))
         // The app's note for File points to its own screens ("Save as file", Tools): here the list below says it.
         else if (p !is LocalFilesProvider) {
@@ -791,6 +804,12 @@ $removals"""
             }
             p is CookieConnector -> body.append(cookieForm(p))
             p is CredentialsProvider -> {
+                val isYandexDesktop = p is com.xlollx.songport.providers.YandexMusicProvider && edition == Html.Edition.DESKTOP
+                if (isYandexDesktop && p is com.xlollx.songport.providers.YandexMusicProvider) {
+                    body.append(yandexBrowserForm(p))
+                    body.append("""<details><summary>${h(env.text("yandex_advanced_login"))}</summary>""")
+                    body.append(yandexDeviceForm(p))
+                }
                 val f = p.loginForm
                 body.append("""<form method="post" action="/connectors/${q(p.id)}/connect" class="card">""")
                 body.append("""<p class="muted">${h(env.text(f.hintName))}</p>""")
@@ -803,6 +822,7 @@ $removals"""
                 body.append("""<p><button>${h(env.text("login_submit"))}</button></p></form>""")
                 // Jellyfin without a password (single sign-on): a code approved from a device already signed in.
                 if (p is JellyfinProvider && p.supportsQuickConnect) body.append(quickConnectForm(p))
+                if (isYandexDesktop) body.append("</details>")
                 // OpenSubsonic: an API key in place of the user and password.
                 if (f.offersApiKey) body.append(apiKeyForm(p))
             }
@@ -948,10 +968,11 @@ $help</div>"""
     /** The pasted cookies: a Cookie header, cookies.txt or a JSON export, and optionally the browser's user agent. */
     private fun cookieForm(p: CookieConnector): String =
         """<form method="post" action="/connectors/${q(p.id)}/connect" class="card">
+<p><a class="button secondary" href="https://${h(p.cookieSite)}" target="_blank" rel="noopener">Open ${h(p.displayName)}</a></p>
 <label>${h(p.pasteLabel)}</label>
 <textarea name="cookies" rows="6" required autocomplete="off" spellcheck="false" placeholder="${h(p.cookieExample)}  (the Cookie header, cookies.txt or a JSON export)"></textarea>
-<label>Your browser's user agent (optional)</label>
-<input type="text" name="userAgent" autocomplete="off" placeholder="Mozilla/5.0 … Chrome/… Safari/537.36">
+<details><summary>Advanced options</summary><label>Your browser's user agent (optional)</label>
+<input type="text" name="userAgent" autocomplete="off" placeholder="Mozilla/5.0 … Chrome/… Safari/537.36"></details>
 <p class="muted">Stored only in this server's data folder, readable by its owner only, and never written to the log.</p>
 <p><button>Connect</button></p></form>"""
 

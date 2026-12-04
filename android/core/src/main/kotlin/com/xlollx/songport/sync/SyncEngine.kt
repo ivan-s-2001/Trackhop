@@ -444,6 +444,7 @@ class SyncEngine(
     ): SyncPlan {
         val (src, dst) = providers(job)
         val srcPlaylistId = job.source.playlistId ?: throw ProviderException("No source playlist selected")
+        val strictYandexMirror = src.serviceId == YandexMusicProvider.SERVICE && job.mirrorRemovals && !job.archive
         // L'origine puo' essere una playlist pubblica leggibile senza login (catalogo Apple Music).
         if (!src.canRead(env, srcPlaylistId)) throw ProviderException(str("error_not_connected", src.displayName))
         if (!dst.isConnected(env)) throw ProviderException(str("error_not_connected", dst.displayName))
@@ -842,7 +843,7 @@ class SyncEngine(
             // Un quarto o piu' della destinazione (playlist svuotata per sbaglio, account cambiato, o un
             // elenco letto a meta' dal servizio): solo una persona puo' dire se va tolto davvero.
             // Two-way: a quarter or more of what the two sides had in common, whatever the size.
-            val large = if (pairOn) extra.size > 1 && extra.size * 4 >= links.size else extra.size > REMOVAL_CAP_MIN && extra.size * 4 > dstTracks.size
+            val large = (strictYandexMirror && extra.isNotEmpty()) || if (pairOn) extra.size > 1 && extra.size * 4 >= links.size else extra.size > REMOVAL_CAP_MIN && extra.size * 4 > dstTracks.size
             when {
                 pairOn && extra.isEmpty() -> {}
                 // A half of a pair that reads Liked songs where the service leaves some likes out (YouTube
@@ -864,6 +865,10 @@ class SyncEngine(
                 // The source answered with fewer tracks than it counts, twice: the ones it left out would
                 // be removed. The preview says it and asks; a run stops here, before anything is written,
                 // unless the person saw these removals in the preview and confirmed them.
+                strictYandexMirror && extra.isNotEmpty() && (sourceShortOf > 0 || unmatched.isNotEmpty() || uncertain.isNotEmpty() || ignored > 0) -> {
+                    notes += "Yandex migration: removals blocked until all source entries are matched and verified."
+                    heldBack = extra.size
+                }
                 sourceShortOf > 0 && !pairOn && extra.isNotEmpty() -> {
                     val said = str("error_listed_short", src.displayName, allSource.size, sourceShortOf)
                     val confirmed = if (interactive || unattended) null else store.takeRemovalConfirmation(job.id)
@@ -879,8 +884,8 @@ class SyncEngine(
                         }
                     }
                 }
-                interactive -> { toRemove = extra; needsConfirmation = large && (pairOn || !job.followsChanges) }
-                !large || (job.followsChanges && !pairOn) -> toRemove = extra
+                interactive -> { toRemove = extra; needsConfirmation = large && (strictYandexMirror || pairOn || !job.followsChanges) }
+                !large || (job.followsChanges && !pairOn && !strictYandexMirror) -> toRemove = extra
                 else -> {
                     // A confirmation serves one run started by hand, used or not; a scheduled run leaves it.
                     val confirmed = if (unattended) null else store.takeRemovalConfirmation(job.id)
@@ -907,7 +912,7 @@ class SyncEngine(
         // Only for a sync that may remove (mirror, or a two-way pair): an add-only one never deletes
         // anything, a second copy kept on purpose included.
         val duplicates = ArrayList<Track>()
-        if ((job.mirrorRemovals || pairOn) && !interactive && !targetCreated && !job.archive && toRemove.isEmpty() && dst.canRemoveTracks && dst.removesSingleEntry && sharing.isEmpty() && interrupted == null && !MusicProvider.isLibrary(targetId)) {
+        if (!strictYandexMirror && (job.mirrorRemovals || pairOn) && !interactive && !targetCreated && !job.archive && toRemove.isEmpty() && dst.canRemoveTracks && dst.removesSingleEntry && sharing.isEmpty() && interrupted == null && !MusicProvider.isLibrary(targetId)) {
             val sourceCopies = HashMap<String, Int>()
             for (s in srcTracks) presentLinks[s.id]?.let { sourceCopies.merge(it, 1, Int::plus) }
             for ((id, copies) in dstTracks.groupBy { it.id }) {
@@ -954,7 +959,7 @@ class SyncEngine(
         }
         // The entries that lead nowhere go when this run found songs again for lost matches: a library
         // only out of reach for a while (a drive not mounted) finds nothing, and its entries are left.
-        val repair = if (unlisted > 0 && refound > 0 && interrupted == null) unlisted else 0
+        val repair = if (!strictYandexMirror && unlisted > 0 && refound > 0 && interrupted == null) unlisted else 0
         if (unlisted > 0 && repair == 0) env.log("engine", "${job.name}: the $unlisted entries of the target that lead to no song are left as they are: no song found again for them")
         val srcById = srcTracks.associateBy { it.id }
         return SyncPlan(
@@ -975,6 +980,7 @@ class SyncEngine(
             targetCreated = targetCreated,
             sourceOrder = srcTracks.map { it.id },
             targetCount = dstTracks.size,
+            yandexTargetSnapshot = if (strictYandexMirror && toRemove.isNotEmpty()) dstTracks else null,
             removalsNeedConfirmation = needsConfirmation,
             heldBackRemovals = heldBack,
             searchInterrupted = interrupted != null,
@@ -1605,6 +1611,24 @@ class SyncEngine(
         val unmatched = ArrayList(plan.unmatched)
         val failed = ArrayList<String>()
         val notes = ArrayList(plan.notes)
+        val strictYandexMirror = src.serviceId == YandexMusicProvider.SERVICE && job.mirrorRemovals && !job.archive
+        if (strictYandexMirror && plan.toRemove.isNotEmpty()) {
+            if (plan.searchInterrupted || plan.unmatched.isNotEmpty() || plan.uncertain.isNotEmpty() || plan.ignored > 0 || plan.sourceCount == 0) {
+                throw ProviderException("Yandex migration: resolve all source entries before removal")
+            }
+            // Re-read both lists before any write; never delete based on a stale preview.
+            val sourceId = job.source.playlistId ?: throw ProviderException("Missing source")
+            val freshSource = withContext(MusicProvider.FreshRead) { src.tracks(env, sourceId) }
+            val freshTarget = withContext(MusicProvider.FreshRead) { dst.tracks(env, targetId) }
+            if (freshSource.map { it.id } != plan.sourceOrder || freshTarget != plan.yandexTargetSnapshot) {
+                throw ProviderException("Yandex migration: library changed; create a new preview")
+            }
+            onProgress(Progress(Progress.Step.BACKUP))
+            val protected = LocalFilesProvider.protectedIds(env)
+            LocalFilesProvider.writeBackup(env, src.id, sourceId, freshSource, protected)
+            LocalFilesProvider.writeBackup(env, dst.id, targetId, freshTarget, protected)
+            notes += "Yandex migration: source and target backed up before removal."
+        }
 
         var added = 0
         val addedList = ArrayList<Track>()
@@ -1817,7 +1841,24 @@ class SyncEngine(
         var removed = 0
         var removedList: List<Track> = emptyList()
         var kept: Set<String> = emptySet()
-        if (plan.toRemove.isNotEmpty() && !offline) {
+        var removalsAllowed = !strictYandexMirror || (failed.isEmpty() && unmatched.isEmpty() && notAdded.isEmpty() && addStopped == null && limitedWhy == null && addedList.size + alreadyThere.size == toAdd.size)
+        if (strictYandexMirror && removalsAllowed && !offline && plan.toRemove.isNotEmpty()) {
+            // Successful HTTP responses do not prove the tracks appeared in the account.
+            // Re-read the target after adding. If anything is missing or changed outside this run,
+            // keep all existing entries and let the user inspect a fresh preview.
+            val checked = try {
+                val current = withContext(MusicProvider.FreshRead) { dst.tracks(env, targetId) }
+                val currentSource = withContext(MusicProvider.FreshRead) {
+                    src.tracks(env, job.source.playlistId ?: throw ProviderException("Missing source"))
+                }
+                currentSource.map { it.id } == plan.sourceOrder &&
+                    YandexRemovalSafety.targetVerified(plan.yandexTargetSnapshot.orEmpty(), addedList + alreadyThere, current)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { false }
+            removalsAllowed = checked
+        }
+        if (!removalsAllowed && plan.toRemove.isNotEmpty()) notes += "Yandex migration: removals blocked because additions or the final library check did not complete successfully."
+        if (plan.toRemove.isNotEmpty() && !offline && removalsAllowed) {
             onProgress(Progress(Progress.Step.REMOVING, 0, plan.toRemove.size, plan.toRemove.first().live()))
             var blockWaits = 0
             while (true) {
@@ -1840,7 +1881,7 @@ class SyncEngine(
                 }
             }
         }
-        if (plan.toRemove.isNotEmpty() && !offline) {
+        if (plan.toRemove.isNotEmpty() && !offline && removalsAllowed) {
             val (stayed, gone) = plan.toRemove.partition { it.id in kept }
             gone.forEach { SyncState.item(job.id, SyncState.LiveItem(it.live(), null, SyncState.Outcome.REMOVED)) }
             removedList = gone

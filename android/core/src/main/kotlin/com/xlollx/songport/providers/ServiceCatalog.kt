@@ -62,6 +62,7 @@ object ServiceCatalog {
     /** By service id (the account's [MusicProvider.serviceId]). A service not listed is Streaming. */
     private val INFO: Map<String, Info> = mapOf(
         "spotify" to Info(Category.STREAMING),
+        "yandex_music" to Info(Category.REGIONAL, listOf("Яндекс Музыка", "Yandex", "Яндекс.Музыка"), countries = setOf("RU", "BY", "KZ"), languages = setOf("ru"), area = Area.EUROPE, tag = "RU"),
         "spotify_bridge" to Info(Category.STREAMING),
         "apple" to Info(Category.STREAMING, listOf("iTunes")),
         "apple_bridge" to Info(Category.STREAMING, listOf("iTunes")),
